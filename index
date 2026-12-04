@@ -593,6 +593,7 @@
           <option value="11. 26XXXX  CONSTRUÇÃO - Entrega">11. 26XXXX  CONSTRUÇÃO - Entrega</option>
           <option value="12. Placa de Obra">12. Placa de Obra</option>
           <option value="13. NF">13. NF</option>
+          <option value="14. Render">14. Render</option>
         </select>
       </div>
       <div class="campo">
@@ -682,7 +683,7 @@
 
 <script>
   // >>> COLE AQUI A URL GERADA AO IMPLANTAR O CODE.GS <<<
-  const API_URL = 'COLE_AQUI_SUA_URL_DO_APPS_SCRIPT';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQXnRZzpMuX9aRHXoH9nD-gWOmSKMy9p7rIEZrDp-yWkHE/exec';
   const CACHE_KEY = 'arka_projetos_cache_v1';
 
   let pinAtual = sessionStorage.getItem('arka_pin') || '';
