@@ -1,0 +1,995 @@
+const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQXnRZzpMuX9aRHXoH9nD-gWOmSKMy9p7rIEZrDp-yWkHE/exec';
+  const CACHE_KEY = 'arka_projetos_cache_v6';
+  const ESCOPOS_FIXOS_KEY = 'arka_escopos_fixos_v1';
+  const ETAPAS = ['Em Elaboração', 'Pronto p/ Protocolo', 'Em Análise', 'Com Pendências', 'Aprovado / Concluído'];
+  const ESCOPOS_BASE = [
+    'Arquitetônico Legal',
+    'Arquitetônico Executivo',
+    'Estrutural',
+    'Hidrossanitário Legal',
+    'Hidrossanitário Executivo',
+    'Elétrico'
+  ];
+
+  let pinAtual = lerSessaoPin();
+  let projetosGlobais = [];
+  let proximoProtInternoServidor = '';
+  let abaAtual = 'Ativos';
+  let hintProjetoId = '';
+  let arquivoPendenteIA = null;
+  let editandoId = '';
+  let detalheProjetoIdAtual = '';
+
+  function lerSessaoPin() {
+    try { return sessionStorage.getItem('arka_pin') || ''; } catch (e) { return ''; }
+  }
+
+  function salvarSessaoPin(val) {
+    try {
+      if (val) sessionStorage.setItem('arka_pin', val);
+      else sessionStorage.removeItem('arka_pin');
+    } catch (e) {}
+  }
+
+  function salvarCache() {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ projetos: projetosGlobais, proximo: proximoProtInternoServidor })); } catch (e) {}
+  }
+
+  function lerCache() {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  function obterEscoposFixos() {
+    try {
+      const extras = JSON.parse(localStorage.getItem(ESCOPOS_FIXOS_KEY) || '[]');
+      const todos = [...ESCOPOS_BASE];
+      (Array.isArray(extras) ? extras : []).forEach(item => {
+        const limpo = String(item || '').trim();
+        if (limpo && !todos.includes(limpo)) todos.push(limpo);
+      });
+      return todos;
+    } catch (e) {
+      return [...ESCOPOS_BASE];
+    }
+  }
+
+  function salvarEscopoFixo(novoEscopo) {
+    const limpo = String(novoEscopo || '').trim();
+    if (!limpo) return;
+    try {
+      const extras = JSON.parse(localStorage.getItem(ESCOPOS_FIXOS_KEY) || '[]');
+      if (!ESCOPOS_BASE.includes(limpo) && !extras.includes(limpo)) {
+        extras.push(limpo);
+        localStorage.setItem(ESCOPOS_FIXOS_KEY, JSON.stringify(extras));
+      }
+    } catch (e) {}
+  }
+
+  function popularSelectEscopo(prefixo, valorAtual) {
+    const sel = document.getElementById(prefixo + 'EscopoSelect');
+    const wrapOutro = document.getElementById(prefixo + 'EscopoOutrosWrap');
+    const inputOutro = document.getElementById(prefixo + 'EscopoOutro');
+    const opcoes = obterEscoposFixos();
+
+    sel.innerHTML = opcoes.map(o => `<option value="${o}">${o}</option>`).join('') + `<option value="Outros:">Outros:</option>`;
+
+    const valLimpo = String(valorAtual || '').trim();
+    if (!valLimpo) {
+      sel.value = opcoes[0];
+      wrapOutro.style.display = 'none';
+      inputOutro.value = '';
+    } else if (opcoes.includes(valLimpo)) {
+      sel.value = valLimpo;
+      wrapOutro.style.display = 'none';
+      inputOutro.value = '';
+    } else {
+      sel.value = 'Outros:';
+      wrapOutro.style.display = 'block';
+      inputOutro.value = valLimpo;
+    }
+  }
+
+  function aoTrocarEscopo(prefixo) {
+    const sel = document.getElementById(prefixo + 'EscopoSelect');
+    const wrapOutro = document.getElementById(prefixo + 'EscopoOutrosWrap');
+    wrapOutro.style.display = sel.value === 'Outros:' ? 'block' : 'none';
+    if (sel.value === 'Outros:') {
+      document.getElementById(prefixo + 'EscopoOutro').focus();
+    }
+  }
+
+  function fixarEscopo(prefixo) {
+    const val = document.getElementById(prefixo + 'EscopoOutro').value.trim();
+    if (!val) return mostrarToast('Digite o nome da disciplina para fixar.');
+    salvarEscopoFixo(val);
+    popularSelectEscopo(prefixo, val);
+    mostrarToast('Adicionado como fixo na lista!');
+  }
+
+  function lerEscopoForm(prefixo) {
+    const sel = document.getElementById(prefixo + 'EscopoSelect').value;
+    if (sel === 'Outros:') {
+      return document.getElementById(prefixo + 'EscopoOutro').value.trim();
+    }
+    return sel;
+  }
+
+  function montarUrlWhatsApp(contato) {
+    let digitos = String(contato || '').replace(/\D/g, '');
+    if (!digitos) return '';
+    if (digitos.length <= 11 && !digitos.startsWith('55')) {
+      digitos = '55' + digitos;
+    }
+    return 'https://wa.me/' + digitos;
+  }
+
+  function atualizarLinkWhatsModal() {
+    const url = montarUrlWhatsApp(document.getElementById('mContato').value);
+    const link = document.getElementById('mWhatsLink');
+    link.href = url || '#';
+  }
+
+  function validarCliqueWhats(inputId) {
+    const url = montarUrlWhatsApp(document.getElementById(inputId).value);
+    if (!url) {
+      mostrarToast('Informe um número de contato com DDD.');
+      return false;
+    }
+    return true;
+  }
+
+  function formatarResumoEnderecoObj(p) {
+    const rua = String(p.endereco || '').trim();
+    const numRaw = String(p.numero || '').trim();
+    const bairro = String(p.bairro || '').trim();
+    const cidade = String(p.cidade || '').trim();
+    const cep = String(p.cep || '').trim();
+
+    let ruaComNum = rua;
+    if (rua && numRaw) {
+      const isSn = numRaw.toLowerCase() === 's/n' || numRaw.toLowerCase() === 'sn';
+      ruaComNum = isSn ? `${rua}, s/n` : `${rua}, nº ${numRaw}`;
+    } else if (!rua && numRaw) {
+      ruaComNum = numRaw.toLowerCase() === 's/n' ? 's/n' : `nº ${numRaw}`;
+    }
+
+    const partes = [ruaComNum, bairro, cidade].filter(Boolean);
+    let texto = partes.join(' - ');
+    if (texto && cep) texto += ` ${cep}`;
+    else if (!texto && cep) texto = cep;
+    return texto;
+  }
+
+  function atualizarResumoEndereco(prefixo) {
+    const obj = {
+      endereco: document.getElementById(prefixo + 'Endereco').value,
+      numero: document.getElementById(prefixo + 'Numero').value,
+      bairro: document.getElementById(prefixo + 'Bairro').value,
+      cidade: document.getElementById(prefixo + 'Cidade').value,
+      cep: document.getElementById(prefixo + 'Cep').value
+    };
+    const texto = formatarResumoEnderecoObj(obj);
+    document.getElementById(prefixo + 'EnderecoResumo').textContent = texto || '-';
+    const linkMaps = document.getElementById(prefixo + 'MapsLink');
+    linkMaps.href = texto
+      ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(texto)
+      : '#';
+  }
+
+  function copiarResumoEndereco(prefixo) {
+    const texto = document.getElementById(prefixo + 'EnderecoResumo').textContent;
+    if (!texto || texto === '-') return mostrarToast('Preencha o endereço para copiar.');
+    copiarTexto(texto, 'Endereço copiado!');
+  }
+
+  function mostrarToast(msg) {
+    const t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(mostrarToast._timer);
+    mostrarToast._timer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function isBombeirosItem(p) {
+    const txt = (String(p.orgao || '') + ' ' + String(p.escopo || '') + ' ' + String(p.categoria || '')).toLowerCase();
+    return txt.includes('cbmsc') || txt.includes('bombeiro') || txt.includes('ppci') || txt.includes('rpci') || txt.includes('e-sci');
+  }
+
+  function calcularProximoProtocoloLocal() {
+    if (proximoProtInternoServidor) return proximoProtInternoServidor;
+    const agora = new Date();
+    const yy = String(agora.getFullYear()).slice(-2);
+    const mm = String(agora.getMonth() + 1).padStart(2, '0');
+    const prefixo = yy + mm;
+    let maxSeq = 0;
+    projetosGlobais.forEach(p => {
+      const m = (String(p.protocoloInterno || '') + ' ' + String(p.codigoPasta || '')).match(new RegExp('\\b' + prefixo + '(\\d{2})\\b'));
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxSeq) maxSeq = n;
+      }
+    });
+    return prefixo + String(maxSeq + 1).padStart(2, '0');
+  }
+
+  function parseNumBR(val) {
+    if (val === undefined || val === null) return NaN;
+    const limpo = String(val).replace(/[^\d,.-]/g, '').replace(',', '.');
+    return parseFloat(limpo);
+  }
+
+  function fmtNum(n) {
+    if (isNaN(n) || !isFinite(n)) return '-';
+    return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m²';
+  }
+
+  function recalcularIndices(prefixo) {
+    const area = parseNumBR(document.getElementById(prefixo + 'Area').value);
+    const toPct = parseNumBR(document.getElementById(prefixo + 'TO').value);
+    const ca = parseNumBR(document.getElementById(prefixo + 'CA').value);
+
+    const toMax = (!isNaN(area) && !isNaN(toPct)) ? (area * (toPct / 100)) : NaN;
+    const caMax = (!isNaN(area) && !isNaN(ca)) ? (area * ca) : NaN;
+
+    document.getElementById(prefixo + 'TOMaxCalc').textContent = fmtNum(toMax);
+    document.getElementById(prefixo + 'CAMaxCalc').textContent = fmtNum(caMax);
+  }
+
+  function exibirAppAposPin(data) {
+    const lista = Array.isArray(data) ? data : (data && data.projetos ? data.projetos : []);
+    if (data && data.proximoProtocoloInterno) {
+      proximoProtInternoServidor = data.proximoProtocoloInterno;
+    }
+    projetosGlobais = lista.filter(p => !isBombeirosItem(p));
+    salvarCache();
+    document.getElementById('pinScreen').style.display = 'none';
+    document.getElementById('appContent').style.display = 'block';
+    document.getElementById('loading').style.display = 'none';
+    renderizar();
+    if (detalheProjetoIdAtual && document.getElementById('modalDetalhe').classList.contains('open')) {
+      abrirDetalheProjeto(detalheProjetoIdAtual);
+    }
+  }
+
+  function verificarPinAuto() {
+    const input = document.getElementById('pinInput');
+    input.value = input.value.replace(/\D/g, '').slice(0, 4);
+    document.getElementById('pinErro').textContent = '';
+    if (input.value.length === 4) validarPin();
+  }
+
+  async function validarPin() {
+    const input = document.getElementById('pinInput');
+    const pinDigitado = input.value.trim();
+    if (pinDigitado.length < 4) return;
+
+    const btn = document.querySelector('.pin-btn');
+    btn.disabled = true;
+    btn.textContent = 'Verificando...';
+    document.getElementById('pinErro').textContent = '';
+
+    try {
+      const res = await fetch(`${API_URL}?pin=${encodeURIComponent(pinDigitado)}`);
+      const data = await res.json();
+      if (!data || !data.ok) {
+        document.getElementById('pinErro').textContent = (data && data.erro) || 'PIN incorreto.';
+        input.value = '';
+        input.focus();
+        return;
+      }
+      pinAtual = pinDigitado;
+      salvarSessaoPin(pinAtual);
+      exibirAppAposPin(data);
+    } catch (err) {
+      document.getElementById('pinErro').textContent = 'Erro de conexão com o servidor.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Entrar';
+    }
+  }
+
+  async function postAPI(payload) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...payload, pin: pinAtual })
+    });
+    const data = await res.json();
+    if (data && data.authErro) {
+      salvarSessaoPin('');
+      location.reload();
+      throw new Error('Sessão expirada.');
+    }
+    return data;
+  }
+
+  async function carregar(silencioso = false) {
+    if (!silencioso && !projetosGlobais.length) {
+      document.getElementById('loading').style.display = 'block';
+    }
+    try {
+      const res = await fetch(`${API_URL}?pin=${encodeURIComponent(pinAtual)}`);
+      const data = await res.json();
+      if (data && data.authErro) {
+        salvarSessaoPin('');
+        pinAtual = '';
+        document.getElementById('appContent').style.display = 'none';
+        document.getElementById('pinScreen').style.display = 'flex';
+        document.getElementById('pinInput').focus();
+        return;
+      }
+      if (!data || !data.ok) throw new Error((data && data.erro) || 'Falha ao carregar.');
+      exibirAppAposPin(data);
+    } catch (err) {
+      document.getElementById('loading').style.display = 'none';
+      if (!projetosGlobais.length) {
+        document.getElementById('lista').innerHTML = `<div class="vazio">Erro ao carregar: ${err.message}</div>`;
+      }
+    }
+  }
+
+  function mudarAba(aba) {
+    abaAtual = aba;
+    document.getElementById('tabAtivos').classList.toggle('active', aba === 'Ativos');
+    document.getElementById('tabElaboracao').classList.toggle('active', aba === 'Em Elaboração');
+    document.getElementById('tabAnalise').classList.toggle('active', aba === 'Em Análise');
+    document.getElementById('tabPendencias').classList.toggle('active', aba === 'Com Pendências');
+    document.getElementById('tabConcluidos').classList.toggle('active', aba === 'Aprovado / Concluído');
+    renderizar();
+  }
+
+  function copiarTexto(txt, msg) {
+    if (!txt) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).catch(() => {});
+    }
+    mostrarToast(msg || ('Copiado: ' + txt));
+  }
+
+  function copiarResumoWhatsApp(id) {
+    const p = projetosGlobais.find(x => x.id === id);
+    if (!p) return;
+    const endResumo = formatarResumoEnderecoObj(p);
+    const linhas = [
+      `*Arka Engenharia — ${p.cliente || p.codigoPasta}*`,
+      p.protocoloInterno ? `Prot. Interno: ${p.protocoloInterno}` : '',
+      p.responsavel ? `Responsável: ${p.responsavel}` : '',
+      p.art ? `ART: ${p.art}` : '',
+      `Município: ${p.orgao}${p.escopo ? ' | ' + p.escopo : ''}`,
+      `Etapa: ${p.status}`,
+      p.protocolo ? `Protocolo Prefeitura: ${p.protocolo}` : '',
+      endResumo ? `Endereço: ${endResumo}` : '',
+      p.prazo ? `Prazo: ${p.prazo}` : '',
+      p.resumo ? `Atualização: ${p.resumo}` : ''
+    ].filter(Boolean);
+    copiarTexto(linhas.join('\n'), 'Resumo copiado para o WhatsApp!');
+  }
+
+  function prazoProximoOuVencido(prazoStr) {
+    if (!prazoStr) return false;
+    const partes = prazoStr.split('/');
+    if (partes.length !== 3) return false;
+    const d = new Date(parseInt(partes[2], 10), parseInt(partes[1], 10) - 1, parseInt(partes[0], 10));
+    if (isNaN(d.getTime())) return false;
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    return ((d - hoje) / (1000 * 60 * 60 * 24)) <= 5;
+  }
+
+  function classeVisualStatus(status) {
+    if (status === 'Com Pendências') return { card: 'st-pendencias', badge: 'b-pendencias' };
+    if (status === 'Em Análise') return { card: 'st-analise', badge: 'b-analise' };
+    if (status === 'Pronto p/ Protocolo') return { card: 'st-pronto', badge: 'b-pronto' };
+    if (status === 'Aprovado / Concluído') return { card: 'st-concluido', badge: 'b-concluido' };
+    return { card: 'st-elaboracao', badge: 'b-elaboracao' };
+  }
+
+  function renderizar() {
+    const orgao = document.getElementById('filtroOrgao').value;
+    const busca = document.getElementById('campoBusca').value.toLowerCase().trim();
+
+    document.getElementById('kpiAtivos').textContent = projetosGlobais.filter(p => p.status !== 'Aprovado / Concluído').length;
+    document.getElementById('kpiPendencias').textContent = projetosGlobais.filter(p => p.status === 'Com Pendências').length;
+    document.getElementById('kpiAnalise').textContent = projetosGlobais.filter(p => p.status === 'Em Análise').length;
+    document.getElementById('kpiConcluidos').textContent = projetosGlobais.filter(p => p.status === 'Aprovado / Concluído').length;
+
+    const lista = projetosGlobais.filter(p => {
+      if (orgao !== 'Todos' && p.orgao !== orgao) return false;
+      if (abaAtual === 'Ativos' && p.status === 'Aprovado / Concluído') return false;
+      if (abaAtual !== 'Ativos' && p.status !== abaAtual) return false;
+      if (busca) {
+        const endTxt = formatarResumoEnderecoObj(p);
+        const alvo = `${p.codigoPasta} ${p.protocoloInterno} ${p.responsavel} ${p.contato} ${p.art} ${p.cliente} ${p.protocolo} ${p.escopo} ${endTxt} ${p.resumo} ${p.orgao} ${p.status}`.toLowerCase();
+        if (!alvo.includes(busca)) return false;
+      }
+      return true;
+    });
+
+    const container = document.getElementById('lista');
+    if (!lista.length) {
+      container.innerHTML = `<div class="vazio">Nenhum projeto encontrado para este filtro.</div>`;
+      return;
+    }
+
+    const icoFolder = `<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
+
+    container.innerHTML = lista.map(p => {
+      const vis = classeVisualStatus(p.status);
+      const optionsStatus = ETAPAS.map(st =>
+        `<option value="${st}" ${st === p.status ? 'selected' : ''}>${st}</option>`
+      ).join('');
+
+      const protoRef = p.protocolo || p.protocoloInterno || '';
+      const protoEscapado = String(protoRef).replace(/'/g, "\\'");
+      const chipProto = protoRef
+        ? `<span class="chip-proto" onclick="event.stopPropagation(); copiarTexto('${protoEscapado}')" title="Toque para copiar">${protoRef}</span>`
+        : `<span class="chip-meta">Sem protocolo</span>`;
+
+      const urgente = p.status !== 'Aprovado / Concluído' && prazoProximoOuVencido(p.prazo);
+      const prazoHtml = p.prazo
+        ? `<span class="${urgente ? 'chip-prazo-alerta' : 'chip-meta'}">Prazo: ${p.prazo}</span>`
+        : '';
+
+      const resumoHtml = p.resumo ? `<div class="proj-resumo">${p.resumo}</div>` : '';
+      const subLinha = [
+        p.orgao,
+        p.protocoloInterno ? 'Int. ' + p.protocoloInterno : '',
+        p.escopo,
+        p.codigoPasta
+      ].filter(Boolean).join(' • ');
+
+      const btnPasta = p.pastaDrive
+        ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank" onclick="event.stopPropagation()">${icoFolder} Pasta</a>`
+        : `<button class="btn-link" onclick="event.stopPropagation(); abrirModalProjeto('${p.id}')">${icoFolder} Vincular Pasta</button>`;
+
+      const whatsUrl = montarUrlWhatsApp(p.contato);
+      const btnWhats = whatsUrl
+        ? `<a class="btn-link whats-btn" href="${whatsUrl}" target="_blank" onclick="event.stopPropagation()">WhatsApp</a>`
+        : '';
+
+      const qtdDocs = (p.historico || []).filter(h => h.link).length;
+      const hintDocs = qtdDocs > 0 ? `${qtdDocs} arquivo(s) • Toque p/ abrir` : 'Toque p/ abrir ficha';
+
+      return `
+        <article class="card-proj ${vis.card}" onclick="abrirDetalheProjeto('${p.id}')">
+          <div class="proj-top">
+            <div>
+              <div class="proj-titulo">${p.cliente || p.codigoPasta}</div>
+              <div class="proj-sub">${subLinha}</div>
+            </div>
+            <select class="status-select ${vis.badge}" onclick="event.stopPropagation()" onchange="mudarStatusRapido('${p.id}', this.value)">
+              ${optionsStatus}
+            </select>
+          </div>
+          <div class="proj-info">
+            ${chipProto}
+            ${prazoHtml}
+          </div>
+          ${resumoHtml}
+          <div class="proj-links">
+            <div class="links-esq">
+              ${btnPasta}
+              <button class="btn-link ia-btn" onclick="event.stopPropagation(); iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
+              ${btnWhats}
+            </div>
+            <span class="hint-abrir">${hintDocs}</span>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+ function abrirDetalheProjeto(id) {
+    const p = projetosGlobais.find(x => x.id === id);
+    if (!p) return;
+    detalheProjetoIdAtual = id;
+    const vis = classeVisualStatus(p.status);
+    const optionsStatus = ETAPAS.map(st =>
+      `<option value="${st}" ${st === p.status ? 'selected' : ''}>${st}</option>`
+    ).join('');
+
+    const icoFolder = `<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
+    const icoDoc = `<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>`;
+
+    const area = parseNumBR(p.areaTerreno);
+    const toPct = parseNumBR(p.taxaOcupacao);
+    const ca = parseNumBR(p.coefAproveitamento);
+    const toMaxStr = (!isNaN(area) && !isNaN(toPct)) ? fmtNum(area * (toPct / 100)) : '-';
+    const caMaxStr = (!isNaN(area) && !isNaN(ca)) ? fmtNum(area * ca) : '-';
+
+    const endResumo = formatarResumoEnderecoObj(p);
+    const mapsUrl = endResumo ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(endResumo) : '';
+    const whatsUrl = montarUrlWhatsApp(p.contato);
+
+    const hist = p.historico || [];
+    const arquivos = hist.filter(h => h.link);
+
+    const arquivosHtml = arquivos.length
+      ? arquivos.map(a => `
+          <div class="arquivo-card">
+            <div class="arquivo-info">
+              <strong>${a.tipoDoc}${a.protocolo ? ' • ' + a.protocolo : ''}</strong>
+              <span>${a.subpasta && a.subpasta !== '-' ? a.subpasta + ' • ' : ''}${a.dataHora}</span>
+            </div>
+            <a class="btn-link" href="${a.link}" target="_blank">${icoDoc} Abrir</a>
+          </div>
+        `).join('')
+      : `<div style="font-size:13px; color:var(--muted);">Nenhum arquivo anexado via app ainda. Use "+ Doc IA" para importar PDFs, consultas de viabilidade, ARTs ou NFs.</div>`;
+
+    const histHtml = hist.length
+      ? hist.map(h => `
+          <div class="hist-item">
+            <div class="hist-topo">${h.dataHora} • ${h.tipoDoc}${h.subpasta && h.subpasta !== '-' ? ' (' + h.subpasta + ')' : ''}</div>
+            <div class="hist-resumo">${h.resumo || 'Atualizado.'}${h.refFinanceiro ? ' [' + h.refFinanceiro + ']' : ''}</div>
+          </div>
+        `).join('')
+      : `<div style="font-size:13px; color:var(--muted);">Sem movimentações registradas ainda.</div>`;
+
+    const protoEscapado = String(p.protocolo || '').replace(/'/g, "\\'");
+    const endEscapado = String(endResumo || '').replace(/'/g, "\\'");
+    const tituloEscapado = String(p.cliente || p.codigoPasta || '').replace(/"/g, '&quot;');
+
+    document.getElementById('detalheConteudo').innerHTML = `
+      <div class="trello-header">
+        <div>
+          <div class="trello-title" id="detalheTituloView" style="cursor:pointer;" title="Clique para editar o título" onclick="ativarEdicaoTituloInline()">
+            ${p.cliente || p.codigoPasta}
+          </div>
+          <div id="detalheTituloEditWrap" style="display:none; margin-top:4px; gap:6px; align-items:center;">
+            <input type="text" id="detalheTituloInput" value="${tituloEscapado}" style="padding:7px 10px; border:1px solid var(--orange); border-radius:8px; font-size:15px; font-weight:700; color:var(--navy); width:240px;">
+            <button type="button" class="btn-mini" style="background:var(--orange); color:#fff; border-color:var(--orange);" onclick="salvarTituloInline('${p.id}')">Salvar</button>
+            <button type="button" class="btn-mini" onclick="cancelarEdicaoTituloInline()">Cancelar</button>
+          </div>
+          <div class="trello-sub">${p.codigoPasta ? 'Pasta: ' + p.codigoPasta + ' • ' : ''}${p.orgao}${p.escopo ? ' • ' + p.escopo : ''}</div>
+        </div>
+        <button class="btn-close-x" onclick="fecharModal('modalDetalhe')">×</button>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Etapa e Ações Rápidas</div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <select class="status-select ${vis.badge}" onchange="mudarStatusRapido('${p.id}', this.value)">
+            ${optionsStatus}
+          </select>
+          ${p.pastaDrive ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank">${icoFolder} Pasta Drive</a>` : ''}
+          <button class="btn-link ia-btn" onclick="iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
+          <button class="btn-link" onclick="copiarResumoWhatsApp('${p.id}')">Copiar WhatsApp</button>
+          ${whatsUrl ? `<a class="btn-link whats-btn" href="${whatsUrl}" target="_blank">Chamar no Whats</a>` : ''}
+          ${mapsUrl ? `<a class="btn-link" href="${mapsUrl}" target="_blank">Google Maps</a>` : ''}
+        </div>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Protocolos, Responsável, ART e Imóvel</div>
+        <div class="trello-grid">
+          <div class="trello-box">
+            <small>Protocolo Interno Arka</small>
+            <strong>${p.protocoloInterno || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Protocolo Prefeitura</small>
+            <strong>${p.protocolo ? `<span style="cursor:pointer;" onclick="copiarTexto('${protoEscapado}')">${p.protocolo} (copiar)</span>` : 'Não informado'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Responsável / ART</small>
+            <strong>${[p.responsavel, p.art ? 'ART: ' + p.art : ''].filter(Boolean).join(' • ') || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Contato / Prazo</small>
+            <strong>${[p.contato, p.prazo ? 'Prazo: ' + p.prazo : ''].filter(Boolean).join(' • ') || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Endereço Completo</small>
+            <strong>${endResumo ? `<span style="cursor:pointer;" onclick="copiarTexto('${endEscapado}', 'Endereço copiado!')">${endResumo}</span>` : '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Lote / Quadra / Inscrição Imobiliária</small>
+            <strong>${[p.lote ? 'Lt ' + p.lote : '', p.quadra ? 'Qd ' + p.quadra : '', p.imobiliaria].filter(Boolean).join(' • ') || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Área Terreno / TO / CA</small>
+            <strong>${[p.areaTerreno ? p.areaTerreno + ' m²' : '', p.taxaOcupacao ? 'TO ' + p.taxaOcupacao + '%' : '', p.coefAproveitamento ? 'CA ' + p.coefAproveitamento : ''].filter(Boolean).join(' • ') || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Índices Máximos (TO / CA)</small>
+            <strong>TO: ${toMaxStr} | CA: ${caMaxStr}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Resumo / Última Movimentação</div>
+        <div class="proj-resumo">${p.resumo || 'Nenhuma observação registrada.'}</div>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Documentos do Projeto (${arquivos.length})</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          ${p.docProtocolo ? `<a class="btn-link" href="${p.docProtocolo}" target="_blank">${icoDoc} Último Protocolo/Parecer</a>` : ''}
+          ${p.docEntrega ? `<a class="btn-link" href="${p.docEntrega}" target="_blank">${icoDoc} Prancha / ART Vigente</a>` : ''}
+        </div>
+        ${arquivosHtml}
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Histórico Cronológico</div>
+        ${histHtml}
+      </div>
+
+      <div class="trello-footer">
+        <div style="display:flex; gap:8px;">
+          <button class="btn-link" onclick="fecharModal('modalDetalhe'); abrirModalProjeto('${p.id}')">Editar Dados</button>
+          <button class="btn-danger-pill" onclick="fecharModal('modalDetalhe'); excluirProjeto('${p.id}')">Excluir</button>
+        </div>
+        <button class="btn-link" onclick="fecharModal('modalDetalhe')">Fechar</button>
+      </div>
+    `;
+
+    document.getElementById('modalDetalhe').classList.add('open');
+  }
+
+  function ativarEdicaoTituloInline() {
+    document.getElementById('detalheTituloView').style.display = 'none';
+    const wrap = document.getElementById('detalheTituloEditWrap');
+    wrap.style.display = 'flex';
+    const inp = document.getElementById('detalheTituloInput');
+    inp.focus();
+    inp.select();
+  }
+
+  function cancelarEdicaoTituloInline() {
+    document.getElementById('detalheTituloEditWrap').style.display = 'none';
+    document.getElementById('detalheTituloView').style.display = 'block';
+  }
+
+  async function salvarTituloInline(id) {
+    const p = projetosGlobais.find(x => x.id === id);
+    if (!p) return;
+    const novoTitulo = document.getElementById('detalheTituloInput').value.trim();
+    if (!novoTitulo) return mostrarToast('O título não pode ficar vazio.');
+
+    const tituloAnterior = p.cliente;
+    p.cliente = novoTitulo;
+    salvarCache();
+    renderizar();
+    abrirDetalheProjeto(id);
+    mostrarToast('Título atualizado!');
+
+    try {
+      const res = await postAPI({ acao: 'salvarProjeto', dados: { ...p, cliente: novoTitulo } });
+      if (!res.ok) throw new Error(res.erro);
+      await carregar(true);
+    } catch (err) {
+      p.cliente = tituloAnterior;
+      salvarCache();
+      renderizar();
+      mostrarToast('Erro ao salvar título: ' + err.message);
+    }
+  }
+
+  function iniciarImportacaoIA(projetoId) {
+    hintProjetoId = projetoId || '';
+    document.getElementById('inputDocIA').click();
+  }
+
+  function processarArquivoIA(ev) {
+    const file = ev.target.files[0];
+    if (!file) return;
+    ev.target.value = '';
+
+    document.getElementById('iaOverlay').classList.add('open');
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const base64 = reader.result.split(',')[1];
+        arquivoPendenteIA = {
+          arquivoBase64: base64,
+          arquivoNome: file.name,
+          arquivoTipo: file.type || 'application/pdf'
+        };
+
+        const res = await postAPI({
+          acao: 'analisarDocumentoIA',
+          arquivoBase64: base64,
+          arquivoNome: file.name,
+          arquivoTipo: file.type || 'application/pdf',
+          projetoIdHint: hintProjetoId
+        });
+
+        document.getElementById('iaOverlay').classList.remove('open');
+        if (!res.ok) throw new Error(res.erro);
+
+        abrirModalConferenciaIA(res.analise);
+      } catch (err) {
+        document.getElementById('iaOverlay').classList.remove('open');
+        mostrarToast('Erro na IA: ' + err.message);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function abrirModalConferenciaIA(a) {
+    const sel = document.getElementById('iaProjetoSelect');
+    sel.innerHTML = `<option value="">+ Criar Novo Projeto e Pasta no Drive</option>` +
+      projetosGlobais.map(p => `<option value="${p.id}">${p.cliente} (${p.codigoPasta || p.protocoloInterno || p.orgao})</option>`).join('');
+
+    const idMatch = a.projetoIdExistente || hintProjetoId || '';
+    sel.value = projetosGlobais.some(p => p.id === idMatch) ? idMatch : '';
+
+    const projMatch = projetosGlobais.find(p => p.id === sel.value);
+    document.getElementById('iaCliente').value = a.cliente || (projMatch ? projMatch.cliente : '');
+    document.getElementById('iaResponsavel').value = a.responsavel || (projMatch ? projMatch.responsavel : '');
+    document.getElementById('iaContato').value = a.contato || (projMatch ? projMatch.contato : '');
+    document.getElementById('iaProtInterno').value = a.protocoloInterno || (projMatch ? projMatch.protocoloInterno : calcularProximoProtocoloLocal());
+    document.getElementById('iaProtocolo').value = a.protocolo || '';
+    document.getElementById('iaArt').value = a.art || (projMatch ? projMatch.art : '');
+    document.getElementById('iaStatus').value = ETAPAS.includes(a.status) ? a.status : 'Em Elaboração';
+    document.getElementById('iaOrgao').value = (a.orgao && a.orgao !== 'CBMSC') ? a.orgao : (projMatch ? projMatch.orgao : 'Florianópolis');
+    popularSelectEscopo('ia', a.escopo || (projMatch ? projMatch.escopo : ''));
+    document.getElementById('iaPrazo').value = a.prazo || '';
+
+    document.getElementById('iaEndereco').value = a.endereco || (projMatch ? projMatch.endereco : '');
+    document.getElementById('iaNumero').value = a.numero || (projMatch ? projMatch.numero : '');
+    document.getElementById('iaBairro').value = a.bairro || (projMatch ? projMatch.bairro : '');
+    document.getElementById('iaCidade').value = a.cidade || (projMatch ? projMatch.cidade : 'Florianópolis/SC');
+    document.getElementById('iaCep').value = a.cep || (projMatch ? projMatch.cep : '');
+    document.getElementById('iaLote').value = a.lote || (projMatch ? projMatch.lote : '');
+    document.getElementById('iaQuadra').value = a.quadra || (projMatch ? projMatch.quadra : '');
+    document.getElementById('iaImobiliaria').value = a.imobiliaria || (projMatch ? projMatch.imobiliaria : '');
+
+    document.getElementById('iaArea').value = a.areaTerreno || (projMatch ? projMatch.areaTerreno : '');
+    document.getElementById('iaTO').value = a.taxaOcupacao || (projMatch ? projMatch.taxaOcupacao : '');
+    document.getElementById('iaCA').value = a.coefAproveitamento || (projMatch ? projMatch.coefAproveitamento : '');
+    document.getElementById('iaResumo').value = a.resumo || '';
+    document.getElementById('iaRefFin').value = a.refFinanceiro || '';
+
+    atualizarResumoEndereco('ia');
+    recalcularIndices('ia');
+
+    const subSel = document.getElementById('iaSubpasta');
+    subSel.value = Array.from(subSel.options).some(o => o.value === a.subpastaDestino)
+      ? a.subpastaDestino
+      : '01. Documentos Prefeitura';
+
+    window._tipoDocumentoIA = a.tipoDocumento || 'Documento';
+    document.getElementById('modalIA').classList.add('open');
+  }
+
+  function aoTrocarProjetoIA() {
+    const id = document.getElementById('iaProjetoSelect').value;
+    const p = projetosGlobais.find(x => x.id === id);
+    if (p) {
+      document.getElementById('iaCliente').value = p.cliente || '';
+      document.getElementById('iaResponsavel').value = p.responsavel || '';
+      if (p.contato) document.getElementById('iaContato').value = p.contato;
+      if (p.protocoloInterno) document.getElementById('iaProtInterno').value = p.protocoloInterno;
+      if (p.art) document.getElementById('iaArt').value = p.art;
+      document.getElementById('iaOrgao').value = p.orgao || 'Florianópolis';
+      if (p.escopo) popularSelectEscopo('ia', p.escopo);
+    }
+  }
+
+  async function confirmarSalvamentoIA() {
+    if (!arquivoPendenteIA) return;
+    const btn = document.getElementById('btnConfirmarIA');
+    btn.disabled = true;
+    btn.textContent = 'Salvando no Drive...';
+
+    const projId = document.getElementById('iaProjetoSelect').value;
+    const projExist = projetosGlobais.find(p => p.id === projId);
+
+    const dados = {
+      projetoIdExistente: projId,
+      frente: 'Projeto',
+      codigoPasta: projExist ? projExist.codigoPasta : '',
+      cliente: document.getElementById('iaCliente').value.trim(),
+      responsavel: document.getElementById('iaResponsavel').value.trim(),
+      contato: document.getElementById('iaContato').value.trim(),
+      protocoloInterno: document.getElementById('iaProtInterno').value.trim(),
+      protocolo: document.getElementById('iaProtocolo').value.trim(),
+      art: document.getElementById('iaArt').value.trim(),
+      status: document.getElementById('iaStatus').value,
+      orgao: document.getElementById('iaOrgao').value,
+      escopo: lerEscopoForm('ia'),
+      prazo: document.getElementById('iaPrazo').value.trim(),
+      endereco: document.getElementById('iaEndereco').value.trim(),
+      numero: document.getElementById('iaNumero').value.trim(),
+      bairro: document.getElementById('iaBairro').value.trim(),
+      cidade: document.getElementById('iaCidade').value.trim(),
+      cep: document.getElementById('iaCep').value.trim(),
+      lote: document.getElementById('iaLote').value.trim(),
+      quadra: document.getElementById('iaQuadra').value.trim(),
+      imobiliaria: document.getElementById('iaImobiliaria').value.trim(),
+      areaTerreno: document.getElementById('iaArea').value.trim(),
+      taxaOcupacao: document.getElementById('iaTO').value.trim(),
+      coefAproveitamento: document.getElementById('iaCA').value.trim(),
+      resumo: document.getElementById('iaResumo').value.trim(),
+      refFinanceiro: document.getElementById('iaRefFin').value.trim(),
+      subpastaDestino: document.getElementById('iaSubpasta').value,
+      tipoDocumento: window._tipoDocumentoIA || 'Documento',
+      ...arquivoPendenteIA
+    };
+
+    try {
+      const res = await postAPI({ acao: 'confirmarImportacaoIA', dados });
+      if (!res.ok) throw new Error(res.erro);
+      fecharModal('modalIA');
+      arquivoPendenteIA = null;
+      mostrarToast('Documento salvo no Drive e projeto atualizado!');
+      await carregar(true);
+    } catch (err) {
+      mostrarToast('Erro ao salvar: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Confirmar e Salvar';
+    }
+  }
+
+  function abrirModalProjeto(id) {
+    editandoId = id || '';
+    const p = projetosGlobais.find(x => x.id === editandoId);
+    document.getElementById('manualTitulo').textContent = p ? 'Editar Dados' : 'Novo Projeto';
+
+    const codigoInput = document.getElementById('mCodigoPasta');
+    if (p) {
+      codigoInput.value = p.codigoPasta || '';
+      codigoInput.readOnly = true;
+    } else {
+      codigoInput.value = '';
+      codigoInput.readOnly = false;
+    }
+
+    document.getElementById('mPastaDrive').value = p ? p.pastaDrive : '';
+    document.getElementById('mCliente').value = p ? p.cliente : '';
+    document.getElementById('mResponsavel').value = p ? p.responsavel : '';
+    document.getElementById('mContato').value = p ? p.contato : '';
+    atualizarLinkWhatsModal();
+
+    document.getElementById('mProtInterno').value = p ? (p.protocoloInterno || '') : calcularProximoProtocoloLocal();
+    document.getElementById('mProtocolo').value = p ? p.protocolo : '';
+    document.getElementById('mArt').value = p ? p.art : '';
+    document.getElementById('mStatus').value = p ? p.status : 'Em Elaboração';
+    document.getElementById('mOrgao').value = p ? p.orgao : 'Florianópolis';
+    popularSelectEscopo('m', p ? p.escopo : '');
+    document.getElementById('mPrazo').value = p ? p.prazo : '';
+
+    document.getElementById('mEndereco').value = p ? p.endereco : '';
+    document.getElementById('mNumero').value = p ? p.numero : '';
+    document.getElementById('mBairro').value = p ? p.bairro : '';
+    document.getElementById('mCidade').value = p ? (p.cidade || 'Florianópolis/SC') : 'Florianópolis/SC';
+    document.getElementById('mCep').value = p ? p.cep : '';
+    document.getElementById('mLote').value = p ? p.lote : '';
+    document.getElementById('mQuadra').value = p ? p.quadra : '';
+    document.getElementById('mImobiliaria').value = p ? p.imobiliaria : '';
+
+    document.getElementById('mArea').value = p ? p.areaTerreno : '';
+    document.getElementById('mTO').value = p ? p.taxaOcupacao : '';
+    document.getElementById('mCA').value = p ? p.coefAproveitamento : '';
+    document.getElementById('mResumo').value = p ? p.resumo : '';
+
+    atualizarResumoEndereco('m');
+    recalcularIndices('m');
+    document.getElementById('modalManual').classList.add('open');
+  }
+
+  async function salvarManual() {
+    const cliente = document.getElementById('mCliente').value.trim();
+    if (!cliente) return mostrarToast('Informe o nome do cliente/empreendimento.');
+
+    const exist = projetosGlobais.find(x => x.id === editandoId);
+    const dados = {
+      id: editandoId,
+      categoria: 'Projeto',
+      codigoPasta: document.getElementById('mCodigoPasta').value.trim(),
+      pastaDrive: document.getElementById('mPastaDrive').value.trim(),
+      cliente: cliente,
+      responsavel: document.getElementById('mResponsavel').value.trim(),
+      contato: document.getElementById('mContato').value.trim(),
+      protocoloInterno: document.getElementById('mProtInterno').value.trim(),
+      protocolo: document.getElementById('mProtocolo').value.trim(),
+      art: document.getElementById('mArt').value.trim(),
+      status: document.getElementById('mStatus').value,
+      orgao: document.getElementById('mOrgao').value,
+      escopo: lerEscopoForm('m'),
+      prazo: document.getElementById('mPrazo').value.trim(),
+      endereco: document.getElementById('mEndereco').value.trim(),
+      numero: document.getElementById('mNumero').value.trim(),
+      bairro: document.getElementById('mBairro').value.trim(),
+      cidade: document.getElementById('mCidade').value.trim(),
+      cep: document.getElementById('mCep').value.trim(),
+      lote: document.getElementById('mLote').value.trim(),
+      quadra: document.getElementById('mQuadra').value.trim(),
+      imobiliaria: document.getElementById('mImobiliaria').value.trim(),
+      areaTerreno: document.getElementById('mArea').value.trim(),
+      taxaOcupacao: document.getElementById('mTO').value.trim(),
+      coefAproveitamento: document.getElementById('mCA').value.trim(),
+      resumo: document.getElementById('mResumo').value.trim(),
+      docProtocolo: exist ? exist.docProtocolo : '',
+      docEntrega: exist ? exist.docEntrega : ''
+    };
+
+    fecharModal('modalManual');
+    mostrarToast('Salvando projeto...');
+    try {
+      const res = await postAPI({ acao: 'salvarProjeto', dados });
+      if (!res.ok) throw new Error(res.erro);
+      await carregar(true);
+      mostrarToast('Projeto salvo!');
+    } catch (err) {
+      mostrarToast('Erro: ' + err.message);
+    }
+  }
+
+  function mudarStatusRapido(id, novoStatus) {
+    const p = projetosGlobais.find(x => x.id === id);
+    if (!p || p.status === novoStatus) return;
+    const antigo = p.status;
+    p.status = novoStatus;
+    salvarCache();
+    renderizar();
+    if (detalheProjetoIdAtual === id && document.getElementById('modalDetalhe').classList.contains('open')) {
+      abrirDetalheProjeto(id);
+    }
+    mostrarToast('Etapa: ' + novoStatus);
+
+    postAPI({ acao: 'alterarStatus', id, status: novoStatus }).then(res => {
+      if (!res.ok) {
+        p.status = antigo;
+        renderizar();
+        mostrarToast('Erro: ' + res.erro);
+      } else {
+        carregar(true);
+      }
+    });
+  }
+
+  function excluirProjeto(id) {
+    const idx = projetosGlobais.findIndex(x => x.id === id);
+    if (idx === -1) return;
+    const backup = projetosGlobais[idx];
+    projetosGlobais.splice(idx, 1);
+    salvarCache();
+    renderizar();
+    mostrarToast('Projeto removido!');
+
+    postAPI({ acao: 'excluirProjeto', id }).then(res => {
+      if (!res.ok) {
+        projetosGlobais.splice(idx, 0, backup);
+        renderizar();
+        mostrarToast('Erro ao excluir: ' + res.erro);
+      }
+    });
+  }
+
+  async function sincronizarDrive() {
+    mostrarToast('Sincronizando pastas de Projetos...');
+    try {
+      const res = await postAPI({ acao: 'sincronizarPastasDrive' });
+      if (!res.ok) throw new Error(res.erro);
+      await carregar(true);
+      mostrarToast(res.adicionados > 0 ? `${res.adicionados} pasta(s) importada(s)!` : 'Todos os projetos já estão sincronizados!');
+    } catch (err) {
+      mostrarToast('Erro: ' + err.message);
+    }
+  }
+
+  function fecharModal(id) {
+    document.getElementById(id).classList.remove('open');
+    if (id === 'modalDetalhe') detalheProjetoIdAtual = '';
+  }
+
+  if (pinAtual) {
+    const cached = lerCache();
+    if (cached && cached.projetos && cached.projetos.length) {
+      exibirAppAposPin(cached);
+      carregar(true);
+    } else {
+      carregar();
+    }
+  } else {
+    document.getElementById('pinScreen').style.display = 'flex';
+    document.getElementById('pinInput').focus();
+  }
