@@ -336,12 +336,17 @@
       color: #C2410C;
     }
     .btn-link.ia-btn svg { stroke: #C2410C; }
+    .btn-link.whats-btn {
+      border-color: #BBF7D0;
+      background: #F0FDF4;
+      color: #15803D;
+    }
     .hint-abrir { font-size: 11px; font-weight: 600; color: var(--muted); }
 
     .trello-modal {
       background: var(--surface);
       width: 100%;
-      max-width: 660px;
+      max-width: 680px;
       border-radius: 16px;
       padding: 22px;
       max-height: 92vh;
@@ -489,7 +494,7 @@
     .modal {
       background: var(--surface);
       width: 100%;
-      max-width: 540px;
+      max-width: 560px;
       border-radius: 14px;
       padding: 20px;
       max-height: 92vh;
@@ -516,12 +521,44 @@
       font-family: inherit;
     }
     .campo input[readonly] { background: #F8FAFC; color: var(--navy); font-weight: 700; }
-    .campo textarea { min-height: 70px; resize: vertical; }
+    .campo textarea { min-height: 68px; resize: vertical; }
+    .input-com-acao { display: flex; gap: 6px; align-items: center; }
+    .input-com-acao input { flex: 1; }
+    .btn-mini {
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid #D8E0EA;
+      background: var(--bg);
+      color: var(--navy);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-mini.whats { background: #F0FDF4; border-color: #BBF7D0; color: #15803D; }
+
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    @media (max-width: 480px) {
-      .row-2, .row-3 { grid-template-columns: 1fr; }
+    .row-4 { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 8px; }
+    @media (max-width: 520px) {
+      .row-2, .row-3, .row-4 { grid-template-columns: 1fr; }
     }
+
+    .endereco-resumo-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .endereco-resumo-box small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    .endereco-texto { font-size: 13px; font-weight: 700; color: var(--navy); margin-bottom: 8px; word-break: break-word; }
+    .endereco-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+
     .calc-box {
       background: #FFF6EB;
       border: 1px solid #FED7AA;
@@ -577,7 +614,7 @@
 <div id="iaOverlay">
   <div class="spinner"></div>
   <div style="font-size:16px; font-weight:700; margin-bottom:6px;">Analisando documento com IA...</div>
-  <div style="font-size:13px; color:#CBD5E1; max-width:280px;">Lendo protocolos, parâmetros urbanísticos, prazos e subpasta no Drive.</div>
+  <div style="font-size:13px; color:#CBD5E1; max-width:280px;">Lendo ART, protocolos, endereço, parâmetros urbanísticos e subpasta no Drive.</div>
 </div>
 
 <div id="appContent">
@@ -634,7 +671,7 @@
     </div>
 
     <div class="search-box">
-      <input type="text" id="campoBusca" oninput="renderizar()" placeholder="Buscar por cliente, responsável, protocolo interno/prefeitura ou pasta...">
+      <input type="text" id="campoBusca" oninput="renderizar()" placeholder="Buscar por cliente, responsável, ART, protocolo, endereço ou pasta...">
     </div>
 
     <div class="tabs">
@@ -656,6 +693,7 @@
     <div class="trello-modal" id="detalheConteudo"></div>
   </div>
 
+  <!-- Modal Conferência IA -->
   <div class="modal-bg" id="modalIA">
     <div class="modal">
       <h2>Conferir Extração da IA</h2>
@@ -665,24 +703,32 @@
           <option value="">+ Criar Novo Projeto e Pasta no Drive</option>
         </select>
       </div>
-      <div class="row-2">
+      <div class="row-3">
         <div class="campo">
           <label>Cliente / Empreendimento</label>
           <input type="text" id="iaCliente" placeholder="Ex: Estúdios Modular">
         </div>
         <div class="campo">
-          <label>Responsável / Contato</label>
-          <input type="text" id="iaResponsavel" placeholder="Ex: Edson (obra Gilmar)">
+          <label>Responsável</label>
+          <input type="text" id="iaResponsavel" placeholder="Ex: Edson">
+        </div>
+        <div class="campo">
+          <label>Contato (WhatsApp)</label>
+          <input type="text" id="iaContato" placeholder="48999999999">
         </div>
       </div>
-      <div class="row-3">
+      <div class="row-4">
         <div class="campo">
-          <label>Protocolo Interno (AAMMNN)</label>
+          <label>Protocolo Interno</label>
           <input type="text" id="iaProtInterno" placeholder="261201">
         </div>
         <div class="campo">
           <label>Protocolo Prefeitura</label>
           <input type="text" id="iaProtocolo" placeholder="E 76714/2026">
+        </div>
+        <div class="campo">
+          <label>ART</label>
+          <input type="text" id="iaArt" placeholder="Nº da ART">
         </div>
         <div class="campo">
           <label>Etapa Atual</label>
@@ -707,21 +753,46 @@
           </select>
         </div>
         <div class="campo">
-          <label>Disciplinas / Escopo</label>
-          <input type="text" id="iaEscopo">
+          <label>Disciplina / Escopo</label>
+          <select id="iaEscopoSelect" onchange="aoTrocarEscopo('ia')"></select>
         </div>
         <div class="campo">
           <label>Prazo / Retorno</label>
           <input type="text" id="iaPrazo" placeholder="dd/mm/aaaa">
         </div>
       </div>
-
-      <div class="grupo-label">Localização e Viabilidade Urbanística</div>
-      <div class="campo">
-        <label>Endereço</label>
-        <input type="text" id="iaEndereco" placeholder="Rua, número, bairro">
+      <div class="campo" id="iaEscopoOutrosWrap" style="display:none;">
+        <label>Especificar Disciplina / Escopo (Outros)</label>
+        <div class="input-com-acao">
+          <input type="text" id="iaEscopoOutro" placeholder="Ex: PPCI + Regularização">
+          <button type="button" class="btn-mini" onclick="fixarEscopo('ia')">Fixar na lista</button>
+        </div>
       </div>
-      <div class="row-3">
+
+      <div class="grupo-label">Endereço, Localização e Parâmetros Urbanísticos</div>
+      <div class="row-4">
+        <div class="campo">
+          <label>Endereço</label>
+          <input type="text" id="iaEndereco" oninput="atualizarResumoEndereco('ia')" placeholder="Rua Atahualpa de Andrade">
+        </div>
+        <div class="campo">
+          <label>Número</label>
+          <input type="text" id="iaNumero" oninput="atualizarResumoEndereco('ia')" placeholder="642 ou s/n">
+        </div>
+        <div class="campo">
+          <label>Bairro</label>
+          <input type="text" id="iaBairro" oninput="atualizarResumoEndereco('ia')" placeholder="Jardim Atlântico">
+        </div>
+        <div class="campo">
+          <label>Cidade / UF</label>
+          <input type="text" id="iaCidade" oninput="atualizarResumoEndereco('ia')" placeholder="Florianópolis/SC">
+        </div>
+      </div>
+      <div class="row-4">
+        <div class="campo">
+          <label>CEP</label>
+          <input type="text" id="iaCep" oninput="atualizarResumoEndereco('ia')" placeholder="88070-000">
+        </div>
         <div class="campo">
           <label>Lote</label>
           <input type="text" id="iaLote">
@@ -731,10 +802,20 @@
           <input type="text" id="iaQuadra">
         </div>
         <div class="campo">
-          <label>Instituição Imobiliária</label>
+          <label>Inscrição Imobiliária</label>
           <input type="text" id="iaImobiliaria">
         </div>
       </div>
+
+      <div class="endereco-resumo-box">
+        <small>RESUMO PARA COPIAR</small>
+        <div class="endereco-texto" id="iaEnderecoResumo">-</div>
+        <div class="endereco-acoes">
+          <button type="button" class="btn-mini" onclick="copiarResumoEndereco('ia')">Copiar Endereço</button>
+          <a id="iaMapsLink" class="btn-mini" href="#" target="_blank">Abrir no Maps</a>
+        </div>
+      </div>
+
       <div class="row-3">
         <div class="campo">
           <label>Área Terreno (m²)</label>
@@ -796,12 +877,13 @@
     </div>
   </div>
 
+  <!-- Modal Edição / Novo Projeto -->
   <div class="modal-bg" id="modalManual">
     <div class="modal">
-      <h2 id="manualTitulo">Editar Dados do Projeto</h2>
+      <h2 id="manualTitulo">Editar Dados</h2>
 
       <div class="campo">
-        <label>Nome da Pasta no Drive / Referência CAD (sem prefixo 01., 02., 22.)</label>
+        <label>Nome da Pasta no Drive</label>
         <input type="text" id="mCodigoPasta" placeholder="Ex: 261201 Estúdios Modular - Edson">
       </div>
       <div class="campo">
@@ -809,25 +891,36 @@
         <input type="text" id="mPastaDrive" placeholder="https://drive.google.com/...">
       </div>
 
-      <div class="row-2">
+      <div class="row-3">
         <div class="campo">
           <label>Cliente / Empreendimento</label>
           <input type="text" id="mCliente" placeholder="Ex: Kitnet Fabiani">
         </div>
         <div class="campo">
-          <label>Responsável / Contato</label>
+          <label>Responsável</label>
           <input type="text" id="mResponsavel" placeholder="Ex: Edson">
+        </div>
+        <div class="campo">
+          <label>Contato (WhatsApp)</label>
+          <div class="input-com-acao">
+            <input type="text" id="mContato" oninput="atualizarLinkWhatsModal()" placeholder="48999999999">
+            <a id="mWhatsLink" class="btn-mini whats" href="#" target="_blank" onclick="return validarCliqueWhats('mContato')">WhatsApp</a>
+          </div>
         </div>
       </div>
 
-      <div class="row-3">
+      <div class="row-4">
         <div class="campo">
-          <label>Protocolo Interno Arka</label>
+          <label>Protocolo Interno</label>
           <input type="text" id="mProtInterno" placeholder="261201">
         </div>
         <div class="campo">
           <label>Protocolo Prefeitura</label>
           <input type="text" id="mProtocolo" placeholder="E 76714/2026">
+        </div>
+        <div class="campo">
+          <label>ART</label>
+          <input type="text" id="mArt" placeholder="Nº da ART">
         </div>
         <div class="campo">
           <label>Etapa Atual</label>
@@ -853,8 +946,8 @@
           </select>
         </div>
         <div class="campo">
-          <label>Disciplinas / Escopo</label>
-          <input type="text" id="mEscopo" placeholder="Ex: Arquitetônico + PHS">
+          <label>Disciplina / Escopo</label>
+          <select id="mEscopoSelect" onchange="aoTrocarEscopo('m')"></select>
         </div>
         <div class="campo">
           <label>Prazo / Retorno</label>
@@ -862,12 +955,38 @@
         </div>
       </div>
 
-      <div class="grupo-label">Dados do Imóvel e Parâmetros Urbanísticos</div>
-      <div class="campo">
-        <label>Endereço</label>
-        <input type="text" id="mEndereco" placeholder="Rua, número, bairro">
+      <div class="campo" id="mEscopoOutrosWrap" style="display:none;">
+        <label>Especificar Disciplina / Escopo (Outros)</label>
+        <div class="input-com-acao">
+          <input type="text" id="mEscopoOutro" placeholder="Ex: Regularização + Levantamento">
+          <button type="button" class="btn-mini" onclick="fixarEscopo('m')">Fixar na lista</button>
+        </div>
       </div>
-      <div class="row-3">
+
+      <div class="grupo-label">Endereço, Localização e Parâmetros Urbanísticos</div>
+      <div class="row-4">
+        <div class="campo">
+          <label>Endereço</label>
+          <input type="text" id="mEndereco" oninput="atualizarResumoEndereco('m')" placeholder="Rua Atahualpa de Andrade">
+        </div>
+        <div class="campo">
+          <label>Número</label>
+          <input type="text" id="mNumero" oninput="atualizarResumoEndereco('m')" placeholder="642 ou s/n">
+        </div>
+        <div class="campo">
+          <label>Bairro</label>
+          <input type="text" id="mBairro" oninput="atualizarResumoEndereco('m')" placeholder="Jardim Atlântico">
+        </div>
+        <div class="campo">
+          <label>Cidade / UF</label>
+          <input type="text" id="mCidade" oninput="atualizarResumoEndereco('m')" placeholder="Florianópolis/SC">
+        </div>
+      </div>
+      <div class="row-4">
+        <div class="campo">
+          <label>CEP</label>
+          <input type="text" id="mCep" oninput="atualizarResumoEndereco('m')" placeholder="88070-000">
+        </div>
         <div class="campo">
           <label>Lote</label>
           <input type="text" id="mLote">
@@ -877,10 +996,20 @@
           <input type="text" id="mQuadra">
         </div>
         <div class="campo">
-          <label>Instituição Imobiliária</label>
+          <label>Inscrição Imobiliária</label>
           <input type="text" id="mImobiliaria">
         </div>
       </div>
+
+      <div class="endereco-resumo-box">
+        <small>RESUMO PARA COPIAR</small>
+        <div class="endereco-texto" id="mEnderecoResumo">-</div>
+        <div class="endereco-acoes">
+          <button type="button" class="btn-mini" onclick="copiarResumoEndereco('m')">Copiar Endereço</button>
+          <a id="mMapsLink" class="btn-mini" href="#" target="_blank">Abrir no Maps</a>
+        </div>
+      </div>
+
       <div class="row-3">
         <div class="campo">
           <label>Área Terreno (m²)</label>
@@ -920,8 +1049,17 @@
 
 <script>
   const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQXnRZzpMuX9aRHXoH9nD-gWOmSKMy9p7rIEZrDp-yWkHE/exec';
-  const CACHE_KEY = 'arka_projetos_cache_v5';
+  const CACHE_KEY = 'arka_projetos_cache_v6';
+  const ESCOPOS_FIXOS_KEY = 'arka_escopos_fixos_v1';
   const ETAPAS = ['Em Elaboração', 'Pronto p/ Protocolo', 'Em Análise', 'Com Pendências', 'Aprovado / Concluído'];
+  const ESCOPOS_BASE = [
+    'Arquitetônico Legal',
+    'Arquitetônico Executivo',
+    'Estrutural',
+    'Hidrossanitário Legal',
+    'Hidrossanitário Executivo',
+    'Elétrico'
+  ];
 
   let pinAtual = lerSessaoPin();
   let projetosGlobais = [];
@@ -952,6 +1090,149 @@
       const raw = localStorage.getItem(CACHE_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
+  }
+
+  function obterEscoposFixos() {
+    try {
+      const extras = JSON.parse(localStorage.getItem(ESCOPOS_FIXOS_KEY) || '[]');
+      const todos = [...ESCOPOS_BASE];
+      (Array.isArray(extras) ? extras : []).forEach(item => {
+        const limpo = String(item || '').trim();
+        if (limpo && !todos.includes(limpo)) todos.push(limpo);
+      });
+      return todos;
+    } catch (e) {
+      return [...ESCOPOS_BASE];
+    }
+  }
+
+  function salvarEscopoFixo(novoEscopo) {
+    const limpo = String(novoEscopo || '').trim();
+    if (!limpo) return;
+    try {
+      const extras = JSON.parse(localStorage.getItem(ESCOPOS_FIXOS_KEY) || '[]');
+      if (!ESCOPOS_BASE.includes(limpo) && !extras.includes(limpo)) {
+        extras.push(limpo);
+        localStorage.setItem(ESCOPOS_FIXOS_KEY, JSON.stringify(extras));
+      }
+    } catch (e) {}
+  }
+
+  function popularSelectEscopo(prefixo, valorAtual) {
+    const sel = document.getElementById(prefixo + 'EscopoSelect');
+    const wrapOutro = document.getElementById(prefixo + 'EscopoOutrosWrap');
+    const inputOutro = document.getElementById(prefixo + 'EscopoOutro');
+    const opcoes = obterEscoposFixos();
+
+    sel.innerHTML = opcoes.map(o => `<option value="${o}">${o}</option>`).join('') + `<option value="Outros:">Outros:</option>`;
+
+    const valLimpo = String(valorAtual || '').trim();
+    if (!valLimpo) {
+      sel.value = opcoes[0];
+      wrapOutro.style.display = 'none';
+      inputOutro.value = '';
+    } else if (opcoes.includes(valLimpo)) {
+      sel.value = valLimpo;
+      wrapOutro.style.display = 'none';
+      inputOutro.value = '';
+    } else {
+      sel.value = 'Outros:';
+      wrapOutro.style.display = 'block';
+      inputOutro.value = valLimpo;
+    }
+  }
+
+  function aoTrocarEscopo(prefixo) {
+    const sel = document.getElementById(prefixo + 'EscopoSelect');
+    const wrapOutro = document.getElementById(prefixo + 'EscopoOutrosWrap');
+    wrapOutro.style.display = sel.value === 'Outros:' ? 'block' : 'none';
+    if (sel.value === 'Outros:') {
+      document.getElementById(prefixo + 'EscopoOutro').focus();
+    }
+  }
+
+  function fixarEscopo(prefixo) {
+    const val = document.getElementById(prefixo + 'EscopoOutro').value.trim();
+    if (!val) return mostrarToast('Digite o nome da disciplina para fixar.');
+    salvarEscopoFixo(val);
+    popularSelectEscopo(prefixo, val);
+    mostrarToast('Adicionado como fixo na lista!');
+  }
+
+  function lerEscopoForm(prefixo) {
+    const sel = document.getElementById(prefixo + 'EscopoSelect').value;
+    if (sel === 'Outros:') {
+      return document.getElementById(prefixo + 'EscopoOutro').value.trim();
+    }
+    return sel;
+  }
+
+  function montarUrlWhatsApp(contato) {
+    let digitos = String(contato || '').replace(/\D/g, '');
+    if (!digitos) return '';
+    if (digitos.length <= 11 && !digitos.startsWith('55')) {
+      digitos = '55' + digitos;
+    }
+    return 'https://wa.me/' + digitos;
+  }
+
+  function atualizarLinkWhatsModal() {
+    const url = montarUrlWhatsApp(document.getElementById('mContato').value);
+    const link = document.getElementById('mWhatsLink');
+    link.href = url || '#';
+  }
+
+  function validarCliqueWhats(inputId) {
+    const url = montarUrlWhatsApp(document.getElementById(inputId).value);
+    if (!url) {
+      mostrarToast('Informe um número de contato com DDD.');
+      return false;
+    }
+    return true;
+  }
+
+  function formatarResumoEnderecoObj(p) {
+    const rua = String(p.endereco || '').trim();
+    const numRaw = String(p.numero || '').trim();
+    const bairro = String(p.bairro || '').trim();
+    const cidade = String(p.cidade || '').trim();
+    const cep = String(p.cep || '').trim();
+
+    let ruaComNum = rua;
+    if (rua && numRaw) {
+      const isSn = numRaw.toLowerCase() === 's/n' || numRaw.toLowerCase() === 'sn';
+      ruaComNum = isSn ? `${rua}, s/n` : `${rua}, nº ${numRaw}`;
+    } else if (!rua && numRaw) {
+      ruaComNum = numRaw.toLowerCase() === 's/n' ? 's/n' : `nº ${numRaw}`;
+    }
+
+    const partes = [ruaComNum, bairro, cidade].filter(Boolean);
+    let texto = partes.join(' - ');
+    if (texto && cep) texto += ` ${cep}`;
+    else if (!texto && cep) texto = cep;
+    return texto;
+  }
+
+  function atualizarResumoEndereco(prefixo) {
+    const obj = {
+      endereco: document.getElementById(prefixo + 'Endereco').value,
+      numero: document.getElementById(prefixo + 'Numero').value,
+      bairro: document.getElementById(prefixo + 'Bairro').value,
+      cidade: document.getElementById(prefixo + 'Cidade').value,
+      cep: document.getElementById(prefixo + 'Cep').value
+    };
+    const texto = formatarResumoEnderecoObj(obj);
+    document.getElementById(prefixo + 'EnderecoResumo').textContent = texto || '-';
+    const linkMaps = document.getElementById(prefixo + 'MapsLink');
+    linkMaps.href = texto
+      ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(texto)
+      : '#';
+  }
+
+  function copiarResumoEndereco(prefixo) {
+    const texto = document.getElementById(prefixo + 'EnderecoResumo').textContent;
+    if (!texto || texto === '-') return mostrarToast('Preencha o endereço para copiar.');
+    copiarTexto(texto, 'Endereço copiado!');
   }
 
   function mostrarToast(msg) {
@@ -1036,11 +1317,6 @@
     const pinDigitado = input.value.trim();
     if (pinDigitado.length < 4) return;
 
-    if (!API_URL || API_URL.indexOf('http') !== 0) {
-      document.getElementById('pinErro').textContent = 'Configure a URL do Apps Script na variável API_URL do index.html.';
-      return;
-    }
-
     const btn = document.querySelector('.pin-btn');
     btn.disabled = true;
     btn.textContent = 'Verificando...';
@@ -1082,13 +1358,6 @@
   }
 
   async function carregar(silencioso = false) {
-    if (!API_URL || API_URL.indexOf('http') !== 0) {
-      document.getElementById('pinScreen').style.display = 'flex';
-      document.getElementById('appContent').style.display = 'none';
-      document.getElementById('pinErro').textContent = 'Configure a URL do Apps Script na variável API_URL do index.html.';
-      return;
-    }
-
     if (!silencioso && !projetosGlobais.length) {
       document.getElementById('loading').style.display = 'block';
     }
@@ -1134,13 +1403,16 @@
   function copiarResumoWhatsApp(id) {
     const p = projetosGlobais.find(x => x.id === id);
     if (!p) return;
+    const endResumo = formatarResumoEnderecoObj(p);
     const linhas = [
       `*Arka Engenharia — ${p.cliente || p.codigoPasta}*`,
       p.protocoloInterno ? `Prot. Interno: ${p.protocoloInterno}` : '',
       p.responsavel ? `Responsável: ${p.responsavel}` : '',
+      p.art ? `ART: ${p.art}` : '',
       `Município: ${p.orgao}${p.escopo ? ' | ' + p.escopo : ''}`,
       `Etapa: ${p.status}`,
       p.protocolo ? `Protocolo Prefeitura: ${p.protocolo}` : '',
+      endResumo ? `Endereço: ${endResumo}` : '',
       p.prazo ? `Prazo: ${p.prazo}` : '',
       p.resumo ? `Atualização: ${p.resumo}` : ''
     ].filter(Boolean);
@@ -1180,7 +1452,8 @@
       if (abaAtual === 'Ativos' && p.status === 'Aprovado / Concluído') return false;
       if (abaAtual !== 'Ativos' && p.status !== abaAtual) return false;
       if (busca) {
-        const alvo = `${p.codigoPasta} ${p.protocoloInterno} ${p.responsavel} ${p.cliente} ${p.protocolo} ${p.escopo} ${p.resumo} ${p.orgao} ${p.status}`.toLowerCase();
+        const endTxt = formatarResumoEnderecoObj(p);
+        const alvo = `${p.codigoPasta} ${p.protocoloInterno} ${p.responsavel} ${p.contato} ${p.art} ${p.cliente} ${p.protocolo} ${p.escopo} ${endTxt} ${p.resumo} ${p.orgao} ${p.status}`.toLowerCase();
         if (!alvo.includes(busca)) return false;
       }
       return true;
@@ -1223,6 +1496,11 @@
         ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank" onclick="event.stopPropagation()">${icoFolder} Pasta</a>`
         : `<button class="btn-link" onclick="event.stopPropagation(); abrirModalProjeto('${p.id}')">${icoFolder} Vincular Pasta</button>`;
 
+      const whatsUrl = montarUrlWhatsApp(p.contato);
+      const btnWhats = whatsUrl
+        ? `<a class="btn-link whats-btn" href="${whatsUrl}" target="_blank" onclick="event.stopPropagation()">WhatsApp</a>`
+        : '';
+
       const qtdDocs = (p.historico || []).filter(h => h.link).length;
       const hintDocs = qtdDocs > 0 ? `${qtdDocs} arquivo(s) • Toque p/ abrir` : 'Toque p/ abrir ficha';
 
@@ -1246,6 +1524,7 @@
             <div class="links-esq">
               ${btnPasta}
               <button class="btn-link ia-btn" onclick="event.stopPropagation(); iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
+              ${btnWhats}
             </div>
             <span class="hint-abrir">${hintDocs}</span>
           </div>
@@ -1261,6 +1540,48 @@
     const optionsStatus = ETAPAS.map(st =>
       `<option value="${st}" ${st === p.status ? 'selected' : ''}>${st}</option>`
     ).join('');
+    function ativarEdicaoTituloInline() {
+  document.getElementById('detalheTituloView').style.display = 'none';
+  const wrap = document.getElementById('detalheTituloEditWrap');
+  wrap.style.display = 'flex';
+  const inp = document.getElementById('detalheTituloInput');
+  inp.focus();
+  inp.select();
+}
+
+function cancelarEdicaoTituloInline() {
+  document.getElementById('detalheTituloEditWrap').style.display = 'none';
+  document.getElementById('detalheTituloView').style.display = 'block';
+}
+
+async function salvarTituloInline(id) {
+  const p = projetosGlobais.find(x => x.id === id);
+  if (!p) return;
+  const novoTitulo = document.getElementById('detalheTituloInput').value.trim();
+  if (!novoTitulo) return mostrarToast('O título não pode ficar vazio.');
+
+  const tituloAnterior = p.cliente;
+  p.cliente = novoTitulo;
+  salvarCache();
+  renderizar();
+  abrirDetalheProjeto(id);
+  mostrarToast('Título atualizado!');
+
+  try {
+    const dados = {
+      ...p,
+      cliente: novoTitulo
+    };
+    const res = await postAPI({ acao: 'salvarProjeto', dados });
+    if (!res.ok) throw new Error(res.erro);
+    await carregar(true);
+  } catch (err) {
+    p.cliente = tituloAnterior;
+    salvarCache();
+    renderizar();
+    mostrarToast('Erro ao salvar título: ' + err.message);
+  }
+}
 
     const icoFolder = `<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
     const icoDoc = `<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>`;
@@ -1270,6 +1591,10 @@
     const ca = parseNumBR(p.coefAproveitamento);
     const toMaxStr = (!isNaN(area) && !isNaN(toPct)) ? fmtNum(area * (toPct / 100)) : '-';
     const caMaxStr = (!isNaN(area) && !isNaN(ca)) ? fmtNum(area * ca) : '-';
+
+    const endResumo = formatarResumoEnderecoObj(p);
+    const mapsUrl = endResumo ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(endResumo) : '';
+    const whatsUrl = montarUrlWhatsApp(p.contato);
 
     const hist = p.historico || [];
     const arquivos = hist.filter(h => h.link);
@@ -1296,15 +1621,16 @@
       : `<div style="font-size:13px; color:var(--muted);">Sem movimentações registradas ainda.</div>`;
 
     const protoEscapado = String(p.protocolo || '').replace(/'/g, "\\'");
+    const endEscapado = String(endResumo || '').replace(/'/g, "\\'");
 
-    document.getElementById('detalheConteudo').innerHTML = `
-      <div class="trello-header">
-        <div>
-          <div class="trello-title">${p.cliente || p.codigoPasta}</div>
-          <div class="trello-sub">${p.codigoPasta ? 'Pasta/CAD: ' + p.codigoPasta + ' • ' : ''}${p.orgao}${p.escopo ? ' • ' + p.escopo : ''}</div>
-        </div>
-        <button class="btn-close-x" onclick="fecharModal('modalDetalhe')">×</button>
-      </div>
+   <div class="trello-title" id="detalheTituloView" style="cursor:pointer;" title="Clique para editar o título" onclick="ativarEdicaoTituloInline('${p.id}')">
+  ${p.cliente || p.codigoPasta}
+</div>
+<div id="detalheTituloEditWrap" style="display:none; margin-top:4px; gap:6px; align-items:center;">
+  <input type="text" id="detalheTituloInput" value="${String(p.cliente || p.codigoPasta || '').replace(/"/g, '&quot;')}" style="padding:7px 10px; border:1px solid var(--orange); border-radius:8px; font-size:15px; font-weight:700; color:var(--navy); width:240px;">
+  <button type="button" class="btn-mini" style="background:var(--orange); color:#fff; border-color:var(--orange);" onclick="salvarTituloInline('${p.id}')">Salvar</button>
+  <button type="button" class="btn-mini" onclick="cancelarEdicaoTituloInline()">Cancelar</button>
+</div>>
 
       <div class="trello-section">
         <div class="trello-sec-title">Etapa e Ações Rápidas</div>
@@ -1315,11 +1641,13 @@
           ${p.pastaDrive ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank">${icoFolder} Pasta Drive</a>` : ''}
           <button class="btn-link ia-btn" onclick="iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
           <button class="btn-link" onclick="copiarResumoWhatsApp('${p.id}')">Copiar WhatsApp</button>
+          ${whatsUrl ? `<a class="btn-link whats-btn" href="${whatsUrl}" target="_blank">Chamar no Whats</a>` : ''}
+          ${mapsUrl ? `<a class="btn-link" href="${mapsUrl}" target="_blank">Google Maps</a>` : ''}
         </div>
       </div>
 
       <div class="trello-section">
-        <div class="trello-sec-title">Protocolos, Responsável e Imóvel</div>
+        <div class="trello-sec-title">Protocolos, Responsável, ART e Imóvel</div>
         <div class="trello-grid">
           <div class="trello-box">
             <small>Protocolo Interno Arka</small>
@@ -1330,19 +1658,19 @@
             <strong>${p.protocolo ? `<span style="cursor:pointer;" onclick="copiarTexto('${protoEscapado}')">${p.protocolo} (copiar)</span>` : 'Não informado'}</strong>
           </div>
           <div class="trello-box">
-            <small>Responsável / Contato</small>
-            <strong>${p.responsavel || '-'}</strong>
+            <small>Responsável / ART</small>
+            <strong>${[p.responsavel, p.art ? 'ART: ' + p.art : ''].filter(Boolean).join(' • ') || '-'}</strong>
           </div>
           <div class="trello-box">
-            <small>Prazo / Retorno</small>
-            <strong>${p.prazo || 'Sem prazo'}</strong>
+            <small>Contato / Prazo</small>
+            <strong>${[p.contato, p.prazo ? 'Prazo: ' + p.prazo : ''].filter(Boolean).join(' • ') || '-'}</strong>
           </div>
           <div class="trello-box">
-            <small>Endereço</small>
-            <strong>${p.endereco || '-'}</strong>
+            <small>Endereço Completo</small>
+            <strong>${endResumo ? `<span style="cursor:pointer;" onclick="copiarTexto('${endEscapado}', 'Endereço copiado!')">${endResumo}</span>` : '-'}</strong>
           </div>
           <div class="trello-box">
-            <small>Lote / Quadra / Imobiliária</small>
+            <small>Lote / Quadra / Inscrição Imobiliária</small>
             <strong>${[p.lote ? 'Lt ' + p.lote : '', p.quadra ? 'Qd ' + p.quadra : '', p.imobiliaria].filter(Boolean).join(' • ') || '-'}</strong>
           </div>
           <div class="trello-box">
@@ -1357,7 +1685,7 @@
       </div>
 
       <div class="trello-section">
-        <div class="trello-sec-title">Resumo Técnico / Pendências</div>
+        <div class="trello-sec-title">Resumo / Última Movimentação</div>
         <div class="proj-resumo">${p.resumo || 'Nenhuma observação registrada.'}</div>
       </div>
 
@@ -1439,22 +1767,31 @@
     const projMatch = projetosGlobais.find(p => p.id === sel.value);
     document.getElementById('iaCliente').value = a.cliente || (projMatch ? projMatch.cliente : '');
     document.getElementById('iaResponsavel').value = a.responsavel || (projMatch ? projMatch.responsavel : '');
+    document.getElementById('iaContato').value = a.contato || (projMatch ? projMatch.contato : '');
     document.getElementById('iaProtInterno').value = a.protocoloInterno || (projMatch ? projMatch.protocoloInterno : calcularProximoProtocoloLocal());
     document.getElementById('iaProtocolo').value = a.protocolo || '';
+    document.getElementById('iaArt').value = a.art || (projMatch ? projMatch.art : '');
     document.getElementById('iaStatus').value = ETAPAS.includes(a.status) ? a.status : 'Em Elaboração';
     document.getElementById('iaOrgao').value = (a.orgao && a.orgao !== 'CBMSC') ? a.orgao : (projMatch ? projMatch.orgao : 'Florianópolis');
-    document.getElementById('iaEscopo').value = a.escopo || (projMatch ? projMatch.escopo : '');
+    popularSelectEscopo('ia', a.escopo || (projMatch ? projMatch.escopo : ''));
     document.getElementById('iaPrazo').value = a.prazo || '';
+
     document.getElementById('iaEndereco').value = a.endereco || (projMatch ? projMatch.endereco : '');
+    document.getElementById('iaNumero').value = a.numero || (projMatch ? projMatch.numero : '');
+    document.getElementById('iaBairro').value = a.bairro || (projMatch ? projMatch.bairro : '');
+    document.getElementById('iaCidade').value = a.cidade || (projMatch ? projMatch.cidade : 'Florianópolis/SC');
+    document.getElementById('iaCep').value = a.cep || (projMatch ? projMatch.cep : '');
     document.getElementById('iaLote').value = a.lote || (projMatch ? projMatch.lote : '');
     document.getElementById('iaQuadra').value = a.quadra || (projMatch ? projMatch.quadra : '');
     document.getElementById('iaImobiliaria').value = a.imobiliaria || (projMatch ? projMatch.imobiliaria : '');
+
     document.getElementById('iaArea').value = a.areaTerreno || (projMatch ? projMatch.areaTerreno : '');
     document.getElementById('iaTO').value = a.taxaOcupacao || (projMatch ? projMatch.taxaOcupacao : '');
     document.getElementById('iaCA').value = a.coefAproveitamento || (projMatch ? projMatch.coefAproveitamento : '');
     document.getElementById('iaResumo').value = a.resumo || '';
     document.getElementById('iaRefFin').value = a.refFinanceiro || '';
 
+    atualizarResumoEndereco('ia');
     recalcularIndices('ia');
 
     const subSel = document.getElementById('iaSubpasta');
@@ -1472,9 +1809,11 @@
     if (p) {
       document.getElementById('iaCliente').value = p.cliente || '';
       document.getElementById('iaResponsavel').value = p.responsavel || '';
+      if (p.contato) document.getElementById('iaContato').value = p.contato;
       if (p.protocoloInterno) document.getElementById('iaProtInterno').value = p.protocoloInterno;
+      if (p.art) document.getElementById('iaArt').value = p.art;
       document.getElementById('iaOrgao').value = p.orgao || 'Florianópolis';
-      if (!document.getElementById('iaEscopo').value) document.getElementById('iaEscopo').value = p.escopo || '';
+      if (p.escopo) popularSelectEscopo('ia', p.escopo);
     }
   }
 
@@ -1493,13 +1832,19 @@
       codigoPasta: projExist ? projExist.codigoPasta : '',
       cliente: document.getElementById('iaCliente').value.trim(),
       responsavel: document.getElementById('iaResponsavel').value.trim(),
+      contato: document.getElementById('iaContato').value.trim(),
       protocoloInterno: document.getElementById('iaProtInterno').value.trim(),
       protocolo: document.getElementById('iaProtocolo').value.trim(),
+      art: document.getElementById('iaArt').value.trim(),
       status: document.getElementById('iaStatus').value,
       orgao: document.getElementById('iaOrgao').value,
-      escopo: document.getElementById('iaEscopo').value.trim(),
+      escopo: lerEscopoForm('ia'),
       prazo: document.getElementById('iaPrazo').value.trim(),
       endereco: document.getElementById('iaEndereco').value.trim(),
+      numero: document.getElementById('iaNumero').value.trim(),
+      bairro: document.getElementById('iaBairro').value.trim(),
+      cidade: document.getElementById('iaCidade').value.trim(),
+      cep: document.getElementById('iaCep').value.trim(),
       lote: document.getElementById('iaLote').value.trim(),
       quadra: document.getElementById('iaQuadra').value.trim(),
       imobiliaria: document.getElementById('iaImobiliaria').value.trim(),
@@ -1531,7 +1876,7 @@
   function abrirModalProjeto(id) {
     editandoId = id || '';
     const p = projetosGlobais.find(x => x.id === editandoId);
-    document.getElementById('manualTitulo').textContent = p ? 'Editar Dados do Projeto' : 'Novo Projeto';
+    document.getElementById('manualTitulo').textContent = p ? 'Editar Dados' : 'Novo Projeto';
 
     const codigoInput = document.getElementById('mCodigoPasta');
     if (p) {
@@ -1545,21 +1890,32 @@
     document.getElementById('mPastaDrive').value = p ? p.pastaDrive : '';
     document.getElementById('mCliente').value = p ? p.cliente : '';
     document.getElementById('mResponsavel').value = p ? p.responsavel : '';
+    document.getElementById('mContato').value = p ? p.contato : '';
+    atualizarLinkWhatsModal();
+
     document.getElementById('mProtInterno').value = p ? (p.protocoloInterno || '') : calcularProximoProtocoloLocal();
     document.getElementById('mProtocolo').value = p ? p.protocolo : '';
+    document.getElementById('mArt').value = p ? p.art : '';
     document.getElementById('mStatus').value = p ? p.status : 'Em Elaboração';
     document.getElementById('mOrgao').value = p ? p.orgao : 'Florianópolis';
-    document.getElementById('mEscopo').value = p ? p.escopo : '';
+    popularSelectEscopo('m', p ? p.escopo : '');
     document.getElementById('mPrazo').value = p ? p.prazo : '';
+
     document.getElementById('mEndereco').value = p ? p.endereco : '';
+    document.getElementById('mNumero').value = p ? p.numero : '';
+    document.getElementById('mBairro').value = p ? p.bairro : '';
+    document.getElementById('mCidade').value = p ? (p.cidade || 'Florianópolis/SC') : 'Florianópolis/SC';
+    document.getElementById('mCep').value = p ? p.cep : '';
     document.getElementById('mLote').value = p ? p.lote : '';
     document.getElementById('mQuadra').value = p ? p.quadra : '';
     document.getElementById('mImobiliaria').value = p ? p.imobiliaria : '';
+
     document.getElementById('mArea').value = p ? p.areaTerreno : '';
     document.getElementById('mTO').value = p ? p.taxaOcupacao : '';
     document.getElementById('mCA').value = p ? p.coefAproveitamento : '';
     document.getElementById('mResumo').value = p ? p.resumo : '';
 
+    atualizarResumoEndereco('m');
     recalcularIndices('m');
     document.getElementById('modalManual').classList.add('open');
   }
@@ -1576,13 +1932,19 @@
       pastaDrive: document.getElementById('mPastaDrive').value.trim(),
       cliente: cliente,
       responsavel: document.getElementById('mResponsavel').value.trim(),
+      contato: document.getElementById('mContato').value.trim(),
       protocoloInterno: document.getElementById('mProtInterno').value.trim(),
       protocolo: document.getElementById('mProtocolo').value.trim(),
+      art: document.getElementById('mArt').value.trim(),
       status: document.getElementById('mStatus').value,
       orgao: document.getElementById('mOrgao').value,
-      escopo: document.getElementById('mEscopo').value.trim(),
+      escopo: lerEscopoForm('m'),
       prazo: document.getElementById('mPrazo').value.trim(),
       endereco: document.getElementById('mEndereco').value.trim(),
+      numero: document.getElementById('mNumero').value.trim(),
+      bairro: document.getElementById('mBairro').value.trim(),
+      cidade: document.getElementById('mCidade').value.trim(),
+      cep: document.getElementById('mCep').value.trim(),
       lote: document.getElementById('mLote').value.trim(),
       quadra: document.getElementById('mQuadra').value.trim(),
       imobiliaria: document.getElementById('mImobiliaria').value.trim(),
