@@ -25,13 +25,19 @@
       --muted: #64748B;
       --green: #15803D;
       --green-bg: #DCFCE7;
+      --green-border: #86EFAC;
       --red: #DC2626;
       --red-bg: #FEF2F2;
-      --amber: #B45309;
-      --amber-bg: #FEF3C7;
+      --red-border: #FECACA;
+      --orange-status: #EA580C;
+      --orange-bg: #FFF6EB;
+      --orange-border: #FED7AA;
       --blue: #0369A1;
       --blue-bg: #E0F2FE;
+      --blue-border: #BAE6FD;
+      --slate: #334155;
       --slate-bg: #F1F5F9;
+      --slate-border: #CBD5E1;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
     body {
@@ -208,22 +214,26 @@
     }
     .tab.active { background: var(--navy); color: #fff; border-color: var(--navy); }
 
+    /* Card de Pré-visualização (Clicável estilo Trello) */
     .card-proj {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-left: 4px solid var(--navy);
+      border-left: 5px solid var(--slate);
       border-radius: 12px;
       padding: 14px;
       margin-bottom: 10px;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
     }
+    .card-proj:hover { box-shadow: 0 4px 14px rgba(14, 25, 39, 0.06); }
     .card-proj.st-pendencias { border-left-color: var(--red); }
-    .card-proj.st-analise { border-left-color: var(--orange); }
+    .card-proj.st-analise { border-left-color: var(--orange-status); }
     .card-proj.st-pronto { border-left-color: var(--blue); }
-    .card-proj.st-elaboracao { border-left-color: #64748B; }
-    .card-proj.st-concluido { border-left-color: var(--green); opacity: 0.85; }
+    .card-proj.st-elaboracao { border-left-color: var(--slate); }
+    .card-proj.st-concluido { border-left-color: var(--green); }
 
     .proj-top {
       display: flex;
@@ -234,19 +244,28 @@
     .proj-titulo { font-size: 16px; font-weight: 800; color: var(--navy); line-height: 1.25; }
     .proj-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
 
-    .badge-status {
+    /* Select estilizado como badge clicável de status */
+    .status-select {
+      appearance: none;
+      -webkit-appearance: none;
       font-size: 11px;
-      font-weight: 700;
-      padding: 4px 10px;
+      font-weight: 800;
+      padding: 6px 26px 6px 12px;
       border-radius: 999px;
-      white-space: nowrap;
+      border: 1px solid transparent;
+      cursor: pointer;
       flex-shrink: 0;
+      outline: none;
+      background-repeat: no-repeat;
+      background-position: right 9px center;
+      background-size: 10px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
     }
-    .b-pendencias { background: var(--red-bg); color: var(--red); }
-    .b-analise { background: var(--amber-bg); color: var(--amber); }
-    .b-pronto { background: var(--blue-bg); color: var(--blue); }
-    .b-elaboracao { background: var(--slate-bg); color: #334155; }
-    .b-concluido { background: var(--green-bg); color: var(--green); }
+    .status-select.b-pendencias { background-color: var(--red-bg); color: var(--red); border-color: var(--red-border); }
+    .status-select.b-analise { background-color: var(--orange-bg); color: var(--orange-status); border-color: var(--orange-border); }
+    .status-select.b-pronto { background-color: var(--blue-bg); color: var(--blue); border-color: var(--blue-border); }
+    .status-select.b-elaboracao { background-color: var(--slate-bg); color: var(--slate); border-color: var(--slate-border); }
+    .status-select.b-concluido { background-color: var(--green-bg); color: var(--green); border-color: var(--green-border); }
 
     .proj-info {
       display: flex;
@@ -297,29 +316,102 @@
       background: var(--surface);
       border: 1px solid #D8E0EA;
       border-radius: 999px;
-      padding: 6px 12px;
+      padding: 7px 13px;
       text-decoration: none;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       cursor: pointer;
+    }
+    .btn-link svg {
+      width: 14px;
+      height: 14px;
+      stroke: var(--orange);
+      stroke-width: 2;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
     .btn-link.ia-btn {
       border-color: #FED7AA;
       background: #FFF6EB;
       color: #C2410C;
     }
-    .btn-more {
-      background: var(--bg);
-      color: var(--navy);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      width: 34px;
-      height: 32px;
-      font-size: 16px;
-      font-weight: 800;
-      cursor: pointer;
+    .btn-link.ia-btn svg { stroke: #C2410C; }
+    .hint-abrir { font-size: 11px; font-weight: 600; color: var(--muted); }
+
+    /* Modal Expandido Estilo Trello */
+    .trello-modal {
+      background: var(--surface);
+      width: 100%;
+      max-width: 640px;
+      border-radius: 16px;
+      padding: 22px;
+      max-height: 92vh;
+      overflow-y: auto;
     }
+    .trello-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .trello-title { font-size: 19px; font-weight: 800; color: var(--navy); line-height: 1.25; }
+    .trello-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .btn-close-x {
+      background: var(--slate-bg);
+      border: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--navy);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .trello-section { margin-bottom: 18px; }
+    .trello-sec-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .trello-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    @media (max-width: 520px) {
+      .trello-grid { grid-template-columns: 1fr; }
+    }
+    .trello-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .trello-box small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 3px; }
+    .trello-box strong { font-size: 14px; color: var(--navy); word-break: break-word; }
+
+    .arquivo-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 7px;
+      background: var(--surface);
+    }
+    .arquivo-info strong { display: block; font-size: 13px; color: var(--navy); }
+    .arquivo-info span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
 
     .hist-item {
       border-left: 3px solid var(--orange);
@@ -331,7 +423,15 @@
     }
     .hist-topo { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 3px; }
     .hist-resumo { color: var(--navy); line-height: 1.35; }
-    .hist-link { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--orange); text-decoration: none; }
+
+    .trello-footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      justify-content: space-between;
+    }
 
     #iaOverlay {
       display: none;
@@ -382,7 +482,7 @@
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(14,25,39,0.55);
+      background: rgba(14,25,39,0.58);
       z-index: 40;
       align-items: center;
       justify-content: center;
@@ -415,22 +515,16 @@
     .modal-btns { display: flex; gap: 10px; margin-top: 14px; }
     .btn-sec { flex: 1; padding: 11px; border-radius: 999px; border: 1px solid #D8E0EA; background: #fff; font-weight: 600; cursor: pointer; color: var(--navy); }
     .btn-pri { flex: 2; padding: 11px; border-radius: 999px; border: none; background: var(--orange); color: #fff; font-weight: 700; cursor: pointer; }
-    .btn-danger { flex: 2; padding: 11px; border-radius: 999px; border: none; background: var(--red); color: #fff; font-weight: 700; cursor: pointer; }
-
-    .opcoes-lista { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-    .btn-opcao {
-      width: 100%;
-      text-align: left;
-      padding: 11px 16px;
+    .btn-danger-pill {
+      padding: 8px 14px;
       border-radius: 999px;
-      border: 1px solid #D8E0EA;
-      background: var(--surface);
-      color: var(--navy);
-      font-size: 14px;
-      font-weight: 600;
+      border: 1px solid var(--red-border);
+      background: var(--red-bg);
+      color: var(--red);
+      font-size: 12px;
+      font-weight: 700;
       cursor: pointer;
     }
-    .btn-opcao.perigo { color: var(--red); border-color: #FECACA; background: var(--red-bg); }
     .vazio, #loading { text-align: center; color: var(--muted); padding: 36px 16px; font-size: 14px; }
   </style>
 </head>
@@ -459,7 +553,7 @@
 <div id="iaOverlay">
   <div class="spinner"></div>
   <div style="font-size:16px; font-weight:700; margin-bottom:6px;">Analisando documento com IA...</div>
-  <div style="font-size:13px; color:#CBD5E1; max-width:280px;">Identificando tipo, protocolo, prazos, etapa e subpasta do Drive.</div>
+  <div style="font-size:13px; color:#CBD5E1; max-width:280px;">Extraindo protocolo, etapa, prazos, resumo e subpasta no Google Drive.</div>
 </div>
 
 <div id="appContent">
@@ -467,15 +561,14 @@
     <div class="header-inner">
       <div class="brand">
         <h1>ARKA PROJETOS</h1>
-        <span>Gestão de Projetos &amp; Processos</span>
+        <span>Arquitetônico &amp; Complementares</span>
       </div>
       <select id="filtroOrgao" onchange="renderizar()">
-        <option value="Todos">Todos Órgãos</option>
+        <option value="Todos">Todos Municípios</option>
         <option value="Florianópolis">Florianópolis</option>
         <option value="Palhoça">Palhoça</option>
         <option value="São José">São José</option>
         <option value="Biguaçu">Biguaçu</option>
-        <option value="CBMSC">CBMSC</option>
         <option value="Outro">Outro</option>
       </select>
     </div>
@@ -484,7 +577,7 @@
   <div class="container">
     <section class="resumo">
       <div class="card-resumo">
-        <small>Em Andamento</small>
+        <small>Projetos Ativos</small>
         <strong id="kpiAtivos">0</strong>
       </div>
       <div class="card-resumo">
@@ -493,7 +586,7 @@
       </div>
       <div class="card-resumo">
         <small>Em Análise</small>
-        <strong style="color:var(--orange);" id="kpiAnalise">0</strong>
+        <strong style="color:var(--orange-status);" id="kpiAnalise">0</strong>
       </div>
       <div class="card-resumo">
         <small>Concluídos</small>
@@ -517,7 +610,7 @@
     </div>
 
     <div class="search-box">
-      <input type="text" id="campoBusca" oninput="renderizar()" placeholder="Buscar por cliente, protocolo, escopo, etapa ou pasta...">
+      <input type="text" id="campoBusca" oninput="renderizar()" placeholder="Buscar por cliente, protocolo, disciplina ou pasta...">
     </div>
 
     <div class="tabs">
@@ -535,6 +628,12 @@
   <div class="toast" id="toast"></div>
   <input type="file" id="inputDocIA" accept="application/pdf,image/*" style="display:none" onchange="processarArquivoIA(event)">
 
+  <!-- Modal Card Expandido Estilo Trello -->
+  <div class="modal-bg" id="modalDetalhe" onclick="if(event.target===this) fecharModal('modalDetalhe')">
+    <div class="trello-modal" id="detalheConteudo"></div>
+  </div>
+
+  <!-- Modal Conferência IA -->
   <div class="modal-bg" id="modalIA">
     <div class="modal">
       <h2>Conferir Extração da IA</h2>
@@ -546,17 +645,16 @@
       </div>
       <div class="row-2">
         <div class="campo">
-          <label>Cliente / Projeto</label>
+          <label>Cliente / Empreendimento</label>
           <input type="text" id="iaCliente">
         </div>
         <div class="campo">
-          <label>Órgão / Município</label>
+          <label>Município / Órgão</label>
           <select id="iaOrgao">
             <option value="Florianópolis">Florianópolis</option>
             <option value="Palhoça">Palhoça</option>
             <option value="São José">São José</option>
             <option value="Biguaçu">Biguaçu</option>
-            <option value="CBMSC">CBMSC</option>
             <option value="Outro">Outro</option>
           </select>
         </div>
@@ -579,8 +677,8 @@
       </div>
       <div class="row-2">
         <div class="campo">
-          <label>Escopo / Serviço</label>
-          <input type="text" id="iaEscopo">
+          <label>Disciplinas / Escopo</label>
+          <input type="text" id="iaEscopo" placeholder="Ex: Arquitetônico + PHS">
         </div>
         <div class="campo">
           <label>Prazo / Retorno</label>
@@ -608,7 +706,7 @@
           </select>
         </div>
         <div class="campo">
-          <label>Ref. Financeira (se NF/Valor)</label>
+          <label>Ref. Financeira (se NF)</label>
           <input type="text" id="iaRefFin" placeholder="Ex: NF 12 - R$ 2.500">
         </div>
       </div>
@@ -623,26 +721,30 @@
     </div>
   </div>
 
+  <!-- Modal Edição / Novo Projeto -->
   <div class="modal-bg" id="modalManual">
     <div class="modal">
       <h2 id="manualTitulo">Novo Projeto</h2>
       <div class="campo">
-        <label>Código / Pasta (vazio cria automático)</label>
+        <label>Código / Nome da Pasta no Drive (vazio cria automático)</label>
         <input type="text" id="mCodigoPasta" placeholder="Ex: 25. 261201 RESIDENCIAL - Cliente">
+      </div>
+      <div class="campo">
+        <label>Link da Pasta no Drive (opcional)</label>
+        <input type="text" id="mPastaDrive" placeholder="https://drive.google.com/...">
       </div>
       <div class="row-2">
         <div class="campo">
-          <label>Cliente / Projeto</label>
+          <label>Cliente / Empreendimento</label>
           <input type="text" id="mCliente">
         </div>
         <div class="campo">
-          <label>Órgão / Município</label>
+          <label>Município / Órgão</label>
           <select id="mOrgao">
             <option value="Florianópolis">Florianópolis</option>
             <option value="Palhoça">Palhoça</option>
             <option value="São José">São José</option>
             <option value="Biguaçu">Biguaçu</option>
-            <option value="CBMSC">CBMSC</option>
             <option value="Outro">Outro</option>
           </select>
         </div>
@@ -665,8 +767,8 @@
       </div>
       <div class="row-2">
         <div class="campo">
-          <label>Escopo / Serviço</label>
-          <input type="text" id="mEscopo">
+          <label>Disciplinas / Escopo</label>
+          <input type="text" id="mEscopo" placeholder="Ex: Arquitetônico + PHS + Elétrico">
         </div>
         <div class="campo">
           <label>Prazo / Retorno</label>
@@ -683,31 +785,11 @@
       </div>
     </div>
   </div>
-
-  <div class="modal-bg" id="modalHistorico" onclick="if(event.target===this) fecharModal('modalHistorico')">
-    <div class="modal">
-      <h2 id="histTitulo">Histórico do Projeto</h2>
-      <div id="histLista"></div>
-      <div class="modal-btns">
-        <button class="btn-sec" onclick="fecharModal('modalHistorico')">Fechar</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-bg" id="modalOpcoes" onclick="if(event.target===this) fecharModal('modalOpcoes')">
-    <div class="modal">
-      <h2 id="opcoesTitulo">Opções do Projeto</h2>
-      <div class="opcoes-lista" id="opcoesLista"></div>
-      <div class="modal-btns">
-        <button class="btn-sec" onclick="fecharModal('modalOpcoes')">Fechar</button>
-      </div>
-    </div>
-  </div>
 </div>
 
 <script>
   const API_URL = 'COLE_AQUI_SUA_URL_DO_APPS_SCRIPT';
-  const CACHE_KEY = 'arka_projetos_cache_v2';
+  const CACHE_KEY = 'arka_projetos_cache_v4';
   const ETAPAS = ['Em Elaboração', 'Pronto p/ Protocolo', 'Em Análise', 'Com Pendências', 'Aprovado / Concluído'];
 
   let pinAtual = lerSessaoPin();
@@ -716,6 +798,7 @@
   let hintProjetoId = '';
   let arquivoPendenteIA = null;
   let editandoId = '';
+  let detalheProjetoIdAtual = '';
 
   function lerSessaoPin() {
     try { return sessionStorage.getItem('arka_pin') || ''; } catch (e) { return ''; }
@@ -748,13 +831,23 @@
     mostrarToast._timer = setTimeout(() => t.classList.remove('show'), 2600);
   }
 
+  function isBombeirosItem(p) {
+    const txt = (String(p.orgao || '') + ' ' + String(p.escopo || '') + ' ' + String(p.categoria || '')).toLowerCase();
+    return txt.includes('cbmsc') || txt.includes('bombeiro') || txt.includes('ppci') || txt.includes('rpci') || txt.includes('e-sci');
+  }
+
   function exibirAppAposPin(projetos) {
-    projetosGlobais = Array.isArray(projetos) ? projetos : [];
+    const lista = Array.isArray(projetos) ? projetos : [];
+    // Foco exclusivo em Projetos (arquitetonico, estrutural, hidrossanitario, eletrico, regularizacao)
+    projetosGlobais = lista.filter(p => !isBombeirosItem(p));
     salvarCache();
     document.getElementById('pinScreen').style.display = 'none';
     document.getElementById('appContent').style.display = 'block';
     document.getElementById('loading').style.display = 'none';
     renderizar();
+    if (detalheProjetoIdAtual && document.getElementById('modalDetalhe').classList.contains('open')) {
+      abrirDetalheProjeto(detalheProjetoIdAtual);
+    }
   }
 
   function verificarPinAuto() {
@@ -841,7 +934,7 @@
     } catch (err) {
       document.getElementById('loading').style.display = 'none';
       if (!projetosGlobais.length) {
-        document.getElementById('lista').innerHTML = `<div class="vazio">Erro ao carregar projetos: ${err.message}</div>`;
+        document.getElementById('lista').innerHTML = `<div class="vazio">Erro ao carregar: ${err.message}</div>`;
       }
     }
   }
@@ -869,7 +962,7 @@
     if (!p) return;
     const linhas = [
       `*Arka Engenharia — ${p.cliente || p.codigoPasta}*`,
-      `Órgão: ${p.orgao}${p.escopo ? ' | ' + p.escopo : ''}`,
+      `Município: ${p.orgao}${p.escopo ? ' | ' + p.escopo : ''}`,
       `Etapa: ${p.status}`,
       p.protocolo ? `Protocolo/Ref.: ${p.protocolo}` : '',
       p.prazo ? `Prazo: ${p.prazo}` : '',
@@ -886,16 +979,22 @@
     if (isNaN(d.getTime())) return false;
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
-    const diffDias = (d - hoje) / (1000 * 60 * 60 * 24);
-    return diffDias <= 5;
+    return ((d - hoje) / (1000 * 60 * 60 * 24)) <= 5;
+  }
+
+  function classeVisualStatus(status) {
+    if (status === 'Com Pendências') return { card: 'st-pendencias', badge: 'b-pendencias' };
+    if (status === 'Em Análise') return { card: 'st-analise', badge: 'b-analise' };
+    if (status === 'Pronto p/ Protocolo') return { card: 'st-pronto', badge: 'b-pronto' };
+    if (status === 'Aprovado / Concluído') return { card: 'st-concluido', badge: 'b-concluido' };
+    return { card: 'st-elaboracao', badge: 'b-elaboracao' };
   }
 
   function renderizar() {
     const orgao = document.getElementById('filtroOrgao').value;
     const busca = document.getElementById('campoBusca').value.toLowerCase().trim();
 
-    const ativos = projetosGlobais.filter(p => p.status !== 'Aprovado / Concluído');
-    document.getElementById('kpiAtivos').textContent = ativos.length;
+    document.getElementById('kpiAtivos').textContent = projetosGlobais.filter(p => p.status !== 'Aprovado / Concluído').length;
     document.getElementById('kpiPendencias').textContent = projetosGlobais.filter(p => p.status === 'Com Pendências').length;
     document.getElementById('kpiAnalise').textContent = projetosGlobais.filter(p => p.status === 'Em Análise').length;
     document.getElementById('kpiConcluidos').textContent = projetosGlobais.filter(p => p.status === 'Aprovado / Concluído').length;
@@ -917,17 +1016,17 @@
       return;
     }
 
+    const icoFolder = `<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
+
     container.innerHTML = lista.map(p => {
-      let clsCard = 'st-elaboracao';
-      let clsBadge = 'b-elaboracao';
-      if (p.status === 'Com Pendências') { clsCard = 'st-pendencias'; clsBadge = 'b-pendencias'; }
-      else if (p.status === 'Em Análise') { clsCard = 'st-analise'; clsBadge = 'b-analise'; }
-      else if (p.status === 'Pronto p/ Protocolo') { clsCard = 'st-pronto'; clsBadge = 'b-pronto'; }
-      else if (p.status === 'Aprovado / Concluído') { clsCard = 'st-concluido'; clsBadge = 'b-concluido'; }
+      const vis = classeVisualStatus(p.status);
+      const optionsStatus = ETAPAS.map(st =>
+        `<option value="${st}" ${st === p.status ? 'selected' : ''}>${st}</option>`
+      ).join('');
 
       const protoEscapado = String(p.protocolo || '').replace(/'/g, "\\'");
       const chipProto = p.protocolo
-        ? `<span class="chip-proto" onclick="copiarTexto('${protoEscapado}')" title="Toque para copiar">${p.protocolo}</span>`
+        ? `<span class="chip-proto" onclick="event.stopPropagation(); copiarTexto('${protoEscapado}')" title="Toque para copiar">${p.protocolo}</span>`
         : `<span class="chip-meta">Sem protocolo</span>`;
 
       const urgente = p.status !== 'Aprovado / Concluído' && prazoProximoOuVencido(p.prazo);
@@ -936,18 +1035,24 @@
         : '';
 
       const resumoHtml = p.resumo ? `<div class="proj-resumo">${p.resumo}</div>` : '';
-      const linkPasta = p.pastaDrive ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank">Pasta Drive</a>` : '';
-      const linkProt = p.docProtocolo ? `<a class="btn-link" href="${p.docProtocolo}" target="_blank">Protocolo/Parecer</a>` : '';
-      const linkEntr = p.docEntrega ? `<a class="btn-link" href="${p.docEntrega}" target="_blank">ART/Entrega</a>` : '';
+
+      const btnPasta = p.pastaDrive
+        ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank" onclick="event.stopPropagation()">${icoFolder} Pasta</a>`
+        : `<button class="btn-link" onclick="event.stopPropagation(); abrirModalProjeto('${p.id}')">${icoFolder} Vincular Pasta</button>`;
+
+      const qtdDocs = (p.historico || []).filter(h => h.link).length;
+      const hintDocs = qtdDocs > 0 ? `${qtdDocs} arquivo(s) • Toque p/ abrir` : 'Toque p/ abrir ficha';
 
       return `
-        <article class="card-proj ${clsCard}">
+        <article class="card-proj ${vis.card}" onclick="abrirDetalheProjeto('${p.id}')">
           <div class="proj-top">
             <div>
               <div class="proj-titulo">${p.cliente || p.codigoPasta}</div>
               <div class="proj-sub">${p.orgao}${p.escopo ? ' • ' + p.escopo : ''}${p.codigoPasta ? ' • ' + p.codigoPasta : ''}</div>
             </div>
-            <span class="badge-status ${clsBadge}">${p.status}</span>
+            <select class="status-select ${vis.badge}" onclick="event.stopPropagation()" onchange="mudarStatusRapido('${p.id}', this.value)">
+              ${optionsStatus}
+            </select>
           </div>
           <div class="proj-info">
             ${chipProto}
@@ -956,36 +1061,125 @@
           ${resumoHtml}
           <div class="proj-links">
             <div class="links-esq">
-              ${linkPasta}
-              ${linkProt}
-              ${linkEntr}
-              <button class="btn-link ia-btn" onclick="iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
-              <button class="btn-link" onclick="copiarResumoWhatsApp('${p.id}')">WhatsApp</button>
+              ${btnPasta}
+              <button class="btn-link ia-btn" onclick="event.stopPropagation(); iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
             </div>
-            <button class="btn-more" onclick="abrirOpcoes('${p.id}')">...</button>
+            <span class="hint-abrir">${hintDocs}</span>
           </div>
         </article>`;
     }).join('');
   }
 
-  function abrirHistorico(id) {
+  function abrirDetalheProjeto(id) {
     const p = projetosGlobais.find(x => x.id === id);
     if (!p) return;
-    document.getElementById('histTitulo').textContent = 'Histórico — ' + (p.cliente || p.codigoPasta);
-    const lista = document.getElementById('histLista');
+    detalheProjetoIdAtual = id;
+    const vis = classeVisualStatus(p.status);
+    const optionsStatus = ETAPAS.map(st =>
+      `<option value="${st}" ${st === p.status ? 'selected' : ''}>${st}</option>`
+    ).join('');
+
+    const icoFolder = `<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
+    const icoDoc = `<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>`;
+
     const hist = p.historico || [];
-    if (!hist.length) {
-      lista.innerHTML = `<div class="vazio">Nenhuma movimentação registrada ainda para este projeto.</div>`;
-    } else {
-      lista.innerHTML = hist.map(h => `
-        <div class="hist-item">
-          <div class="hist-topo">${h.dataHora} • ${h.tipoDoc}${h.subpasta && h.subpasta !== '-' ? ' (' + h.subpasta + ')' : ''}</div>
-          <div class="hist-resumo">${h.resumo || 'Registro atualizado.'}${h.refFinanceiro ? ' [' + h.refFinanceiro + ']' : ''}</div>
-          ${h.link ? `<a class="hist-link" href="${h.link}" target="_blank">Abrir arquivo no Drive</a>` : ''}
+    const arquivos = hist.filter(h => h.link);
+
+    const arquivosHtml = arquivos.length
+      ? arquivos.map(a => `
+          <div class="arquivo-card">
+            <div class="arquivo-info">
+              <strong>${a.tipoDoc}${a.protocolo ? ' • ' + a.protocolo : ''}</strong>
+              <span>${a.subpasta && a.subpasta !== '-' ? a.subpasta + ' • ' : ''}${a.dataHora}</span>
+            </div>
+            <a class="btn-link" href="${a.link}" target="_blank">${icoDoc} Abrir</a>
+          </div>
+        `).join('')
+      : `<div style="font-size:13px; color:var(--muted);">Nenhum arquivo anexado via app ainda. Use "+ Doc IA" para importar PDFs, ARTs, NFs ou renders.</div>`;
+
+    const histHtml = hist.length
+      ? hist.map(h => `
+          <div class="hist-item">
+            <div class="hist-topo">${h.dataHora} • ${h.tipoDoc}${h.subpasta && h.subpasta !== '-' ? ' (' + h.subpasta + ')' : ''}</div>
+            <div class="hist-resumo">${h.resumo || 'Atualizado.'}${h.refFinanceiro ? ' [' + h.refFinanceiro + ']' : ''}</div>
+          </div>
+        `).join('')
+      : `<div style="font-size:13px; color:var(--muted);">Sem movimentações registradas ainda.</div>`;
+
+    const protoEscapado = String(p.protocolo || '').replace(/'/g, "\\'");
+
+    document.getElementById('detalheConteudo').innerHTML = `
+      <div class="trello-header">
+        <div>
+          <div class="trello-title">${p.cliente || p.codigoPasta}</div>
+          <div class="trello-sub">${p.codigoPasta ? p.codigoPasta + ' • ' : ''}${p.orgao}${p.escopo ? ' • ' + p.escopo : ''}</div>
         </div>
-      `).join('');
-    }
-    document.getElementById('modalHistorico').classList.add('open');
+        <button class="btn-close-x" onclick="fecharModal('modalDetalhe')">×</button>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Etapa e Ações Rápidas</div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <select class="status-select ${vis.badge}" onchange="mudarStatusRapido('${p.id}', this.value)">
+            ${optionsStatus}
+          </select>
+          ${p.pastaDrive ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank">${icoFolder} Pasta Drive</a>` : ''}
+          <button class="btn-link ia-btn" onclick="iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
+          <button class="btn-link" onclick="copiarResumoWhatsApp('${p.id}')">Copiar WhatsApp</button>
+        </div>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Dados do Processo</div>
+        <div class="trello-grid">
+          <div class="trello-box">
+            <small>Protocolo / Processo</small>
+            <strong>${p.protocolo ? `<span style="cursor:pointer;" onclick="copiarTexto('${protoEscapado}')">${p.protocolo} (copiar)</span>` : 'Não informado'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Prazo / Retorno</small>
+            <strong>${p.prazo || 'Sem prazo definido'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Disciplinas / Escopo</small>
+            <strong>${p.escopo || 'Não especificado'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Última Atualização</small>
+            <strong>${p.atualizadoEm || '-'}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Resumo Técnico / Pendências</div>
+        <div class="proj-resumo">${p.resumo || 'Nenhuma observação registrada.'}</div>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Documentos do Projeto (${arquivos.length})</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          ${p.docProtocolo ? `<a class="btn-link" href="${p.docProtocolo}" target="_blank">${icoDoc} Último Protocolo/Parecer</a>` : ''}
+          ${p.docEntrega ? `<a class="btn-link" href="${p.docEntrega}" target="_blank">${icoDoc} Prancha / ART Vigente</a>` : ''}
+        </div>
+        ${arquivosHtml}
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Histórico Cronológico</div>
+        ${histHtml}
+      </div>
+
+      <div class="trello-footer">
+        <div style="display:flex; gap:8px;">
+          <button class="btn-link" onclick="fecharModal('modalDetalhe'); abrirModalProjeto('${p.id}')">Editar Dados</button>
+          <button class="btn-danger-pill" onclick="fecharModal('modalDetalhe'); excluirProjeto('${p.id}')">Excluir</button>
+        </div>
+        <button class="btn-link" onclick="fecharModal('modalDetalhe')">Fechar</button>
+      </div>
+    `;
+
+    document.getElementById('modalDetalhe').classList.add('open');
   }
 
   function iniciarImportacaoIA(projetoId) {
@@ -1037,8 +1231,9 @@
     const idMatch = a.projetoIdExistente || hintProjetoId || '';
     sel.value = projetosGlobais.some(p => p.id === idMatch) ? idMatch : '';
 
-    document.getElementById('iaCliente').value = a.cliente || '';
-    document.getElementById('iaOrgao').value = a.orgao || 'Florianópolis';
+    const projMatch = projetosGlobais.find(p => p.id === sel.value);
+    document.getElementById('iaCliente').value = a.cliente || (projMatch ? projMatch.cliente : '');
+    document.getElementById('iaOrgao').value = (a.orgao && a.orgao !== 'CBMSC') ? a.orgao : (projMatch ? projMatch.orgao : 'Florianópolis');
     document.getElementById('iaProtocolo').value = a.protocolo || '';
     document.getElementById('iaStatus').value = ETAPAS.includes(a.status) ? a.status : 'Em Elaboração';
     document.getElementById('iaEscopo').value = a.escopo || '';
@@ -1076,6 +1271,7 @@
 
     const dados = {
       projetoIdExistente: projId,
+      frente: 'Projeto',
       codigoPasta: projExist ? projExist.codigoPasta : '',
       cliente: document.getElementById('iaCliente').value.trim(),
       orgao: document.getElementById('iaOrgao').value,
@@ -1110,6 +1306,7 @@
     const p = projetosGlobais.find(x => x.id === editandoId);
     document.getElementById('manualTitulo').textContent = p ? 'Editar Projeto' : 'Novo Projeto';
     document.getElementById('mCodigoPasta').value = p ? p.codigoPasta : '';
+    document.getElementById('mPastaDrive').value = p ? p.pastaDrive : '';
     document.getElementById('mCliente').value = p ? p.cliente : '';
     document.getElementById('mOrgao').value = p ? p.orgao : 'Florianópolis';
     document.getElementById('mProtocolo').value = p ? p.protocolo : '';
@@ -1127,7 +1324,9 @@
     const exist = projetosGlobais.find(x => x.id === editandoId);
     const dados = {
       id: editandoId,
+      categoria: 'Projeto',
       codigoPasta: document.getElementById('mCodigoPasta').value.trim(),
+      pastaDrive: document.getElementById('mPastaDrive').value.trim(),
       cliente: cliente,
       orgao: document.getElementById('mOrgao').value,
       protocolo: document.getElementById('mProtocolo').value.trim(),
@@ -1135,7 +1334,6 @@
       escopo: document.getElementById('mEscopo').value.trim(),
       prazo: document.getElementById('mPrazo').value.trim(),
       resumo: document.getElementById('mResumo').value.trim(),
-      pastaDrive: exist ? exist.pastaDrive : '',
       docProtocolo: exist ? exist.docProtocolo : '',
       docEntrega: exist ? exist.docEntrega : ''
     };
@@ -1152,31 +1350,17 @@
     }
   }
 
-  function abrirOpcoes(id) {
-    const p = projetosGlobais.find(x => x.id === id);
-    if (!p) return;
-    document.getElementById('opcoesTitulo').textContent = p.cliente || p.codigoPasta;
-
-    let html = `<button class="btn-opcao" onclick="fecharModal('modalOpcoes'); abrirHistorico('${p.id}')">Ver Histórico do Projeto</button>`;
-    html += ETAPAS
-      .filter(s => s !== p.status)
-      .map(s => `<button class="btn-opcao" onclick="fecharModal('modalOpcoes'); mudarStatusRapido('${p.id}', '${s}')">Mover para: ${s}</button>`)
-      .join('');
-    html += `<button class="btn-opcao" onclick="fecharModal('modalOpcoes'); abrirModalProjeto('${p.id}')">Editar Dados do Projeto</button>`;
-    html += `<button class="btn-opcao perigo" onclick="fecharModal('modalOpcoes'); excluirProjeto('${p.id}')">Excluir Projeto</button>`;
-
-    document.getElementById('opcoesLista').innerHTML = html;
-    document.getElementById('modalOpcoes').classList.add('open');
-  }
-
   function mudarStatusRapido(id, novoStatus) {
     const p = projetosGlobais.find(x => x.id === id);
-    if (!p) return;
+    if (!p || p.status === novoStatus) return;
     const antigo = p.status;
     p.status = novoStatus;
     salvarCache();
     renderizar();
-    mostrarToast('Etapa atualizada: ' + novoStatus);
+    if (detalheProjetoIdAtual === id && document.getElementById('modalDetalhe').classList.contains('open')) {
+      abrirDetalheProjeto(id);
+    }
+    mostrarToast('Etapa: ' + novoStatus);
 
     postAPI({ acao: 'alterarStatus', id, status: novoStatus }).then(res => {
       if (!res.ok) {
@@ -1208,12 +1392,12 @@
   }
 
   async function sincronizarDrive() {
-    mostrarToast('Sincronizando pastas do Drive...');
+    mostrarToast('Sincronizando pastas de Projetos...');
     try {
       const res = await postAPI({ acao: 'sincronizarPastasDrive' });
       if (!res.ok) throw new Error(res.erro);
       await carregar(true);
-      mostrarToast(res.adicionados > 0 ? `${res.adicionados} pasta(s) importada(s)!` : 'Todas as pastas já estão sincronizadas!');
+      mostrarToast(res.adicionados > 0 ? `${res.adicionados} pasta(s) importada(s)!` : 'Todos os projetos já estão sincronizados!');
     } catch (err) {
       mostrarToast('Erro: ' + err.message);
     }
@@ -1221,6 +1405,7 @@
 
   function fecharModal(id) {
     document.getElementById(id).classList.remove('open');
+    if (id === 'modalDetalhe') detalheProjetoIdAtual = '';
   }
 
   if (pinAtual) {
