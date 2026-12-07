@@ -31,15 +31,16 @@
       --amber-bg: #FEF3C7;
       --blue: #0369A1;
       --blue-bg: #E0F2FE;
+      --slate-bg: #F1F5F9;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
     body {
       background: var(--bg);
       color: var(--navy);
+      min-height: 100vh;
       padding-bottom: calc(56px + env(safe-area-inset-bottom));
     }
 
-    /* Tela de PIN */
     #pinScreen {
       position: fixed;
       inset: 0;
@@ -70,7 +71,7 @@
       margin-bottom: 12px;
     }
     .pin-input:focus { border-color: var(--orange); }
-    .pin-erro { color: #FCA5A5; font-size: 13px; min-height: 20px; margin-bottom: 14px; }
+    .pin-erro { color: #FCA5A5; font-size: 13px; min-height: 20px; margin-bottom: 14px; line-height: 1.4; }
     .pin-btn {
       width: 100%;
       background: var(--orange);
@@ -96,7 +97,7 @@
       padding-top: env(safe-area-inset-top);
     }
     .header-inner {
-      max-width: 900px;
+      max-width: 920px;
       margin: 0 auto;
       padding: 14px 16px;
       display: flex;
@@ -117,9 +118,8 @@
       cursor: pointer;
     }
 
-    .container { max-width: 900px; margin: 0 auto; padding: 14px; }
+    .container { max-width: 920px; margin: 0 auto; padding: 14px; }
 
-    /* KPIs */
     .resumo {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -138,7 +138,6 @@
     .card-resumo small { font-size: 11px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 4px; text-transform: uppercase; }
     .card-resumo strong { font-size: 18px; display: block; }
 
-    /* Toolbar Pílula Arka */
     .toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -180,10 +179,7 @@
     .btn-tool.primary:hover { background: var(--orange-hover); }
     .btn-tool.primary svg { stroke: #fff; stroke-width: 2.3; }
 
-    /* Busca */
-    .search-box {
-      margin-bottom: 12px;
-    }
+    .search-box { margin-bottom: 12px; }
     .search-box input {
       width: 100%;
       padding: 11px 14px;
@@ -195,11 +191,10 @@
     }
     .search-box input:focus { border-color: var(--orange); }
 
-    /* Abas de Status */
     .tabs { display: flex; gap: 6px; margin-bottom: 14px; overflow-x: auto; padding-bottom: 2px; }
     .tab {
       flex: 1;
-      min-width: 92px;
+      min-width: 88px;
       text-align: center;
       padding: 9px 8px;
       border-radius: 8px;
@@ -213,7 +208,6 @@
     }
     .tab.active { background: var(--navy); color: #fff; border-color: var(--navy); }
 
-    /* Card de Projeto */
     .card-proj {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -227,7 +221,9 @@
     }
     .card-proj.st-pendencias { border-left-color: var(--red); }
     .card-proj.st-analise { border-left-color: var(--orange); }
-    .card-proj.st-aprovado { border-left-color: var(--green); }
+    .card-proj.st-pronto { border-left-color: var(--blue); }
+    .card-proj.st-elaboracao { border-left-color: #64748B; }
+    .card-proj.st-concluido { border-left-color: var(--green); opacity: 0.85; }
 
     .proj-top {
       display: flex;
@@ -249,7 +245,8 @@
     .b-pendencias { background: var(--red-bg); color: var(--red); }
     .b-analise { background: var(--amber-bg); color: var(--amber); }
     .b-pronto { background: var(--blue-bg); color: var(--blue); }
-    .b-aprovado { background: var(--green-bg); color: var(--green); }
+    .b-elaboracao { background: var(--slate-bg); color: #334155; }
+    .b-concluido { background: var(--green-bg); color: var(--green); }
 
     .proj-info {
       display: flex;
@@ -268,6 +265,13 @@
       border: 1px solid #CBD5E1;
     }
     .chip-meta { color: var(--muted); font-weight: 600; }
+    .chip-prazo-alerta {
+      background: var(--red-bg);
+      color: var(--red);
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
 
     .proj-resumo {
       font-size: 13px;
@@ -312,12 +316,23 @@
       border-radius: 8px;
       width: 34px;
       height: 32px;
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 800;
       cursor: pointer;
     }
 
-    /* Overlay Processando IA */
+    .hist-item {
+      border-left: 3px solid var(--orange);
+      padding: 8px 12px;
+      background: var(--bg);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .hist-topo { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 3px; }
+    .hist-resumo { color: var(--navy); line-height: 1.35; }
+    .hist-link { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--orange); text-decoration: none; }
+
     #iaOverlay {
       display: none;
       position: fixed;
@@ -343,7 +358,6 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* Toast */
     .toast {
       position: fixed;
       left: 50%;
@@ -364,7 +378,6 @@
     }
     .toast.show { opacity: 1; }
 
-    /* Modais */
     .modal-bg {
       display: none;
       position: fixed;
@@ -423,7 +436,6 @@
 </head>
 <body>
 
-<!-- Tela de PIN -->
 <div id="pinScreen">
   <div class="pin-card">
     <div class="pin-logo">ARKA PROJETOS</div>
@@ -444,20 +456,18 @@
   </div>
 </div>
 
-<!-- Overlay IA -->
 <div id="iaOverlay">
   <div class="spinner"></div>
-  <div style="font-size:16px; font-weight:700; margin-bottom:6px;">Lendo documento com IA...</div>
-  <div style="font-size:13px; color:#CBD5E1; max-width:280px;">Extraindo protocolo, status, prazos e identificando a pasta do projeto.</div>
+  <div style="font-size:16px; font-weight:700; margin-bottom:6px;">Analisando documento com IA...</div>
+  <div style="font-size:13px; color:#CBD5E1; max-width:280px;">Identificando tipo, protocolo, prazos, etapa e subpasta do Drive.</div>
 </div>
 
-<!-- App Principal -->
 <div id="appContent">
   <header>
     <div class="header-inner">
       <div class="brand">
         <h1>ARKA PROJETOS</h1>
-        <span>Protocolos &amp; Obras</span>
+        <span>Gestão de Projetos &amp; Processos</span>
       </div>
       <select id="filtroOrgao" onchange="renderizar()">
         <option value="Todos">Todos Órgãos</option>
@@ -474,8 +484,8 @@
   <div class="container">
     <section class="resumo">
       <div class="card-resumo">
-        <small>Total Ativos</small>
-        <strong id="kpiTotal">0</strong>
+        <small>Em Andamento</small>
+        <strong id="kpiAtivos">0</strong>
       </div>
       <div class="card-resumo">
         <small>Com Pendências</small>
@@ -486,8 +496,8 @@
         <strong style="color:var(--orange);" id="kpiAnalise">0</strong>
       </div>
       <div class="card-resumo">
-        <small>Aprovados</small>
-        <strong style="color:var(--green);" id="kpiAprovados">0</strong>
+        <small>Concluídos</small>
+        <strong style="color:var(--green);" id="kpiConcluidos">0</strong>
       </div>
     </section>
 
@@ -498,7 +508,7 @@
       </button>
       <button class="btn-tool" onclick="abrirModalProjeto('')">
         <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        Novo Manual
+        Novo Projeto
       </button>
       <button class="btn-tool" onclick="sincronizarDrive()">
         <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
@@ -507,14 +517,15 @@
     </div>
 
     <div class="search-box">
-      <input type="text" id="campoBusca" oninput="renderizar()" placeholder="Buscar por cliente, protocolo, escopo ou pasta...">
+      <input type="text" id="campoBusca" oninput="renderizar()" placeholder="Buscar por cliente, protocolo, escopo, etapa ou pasta...">
     </div>
 
     <div class="tabs">
-      <div class="tab active" id="tabTodos" onclick="mudarAba('Todos')">Todos</div>
+      <div class="tab active" id="tabAtivos" onclick="mudarAba('Ativos')">Ativos</div>
+      <div class="tab" id="tabElaboracao" onclick="mudarAba('Em Elaboração')">Elaboração</div>
+      <div class="tab" id="tabAnalise" onclick="mudarAba('Em Análise')">Em Análise</div>
       <div class="tab" id="tabPendencias" onclick="mudarAba('Com Pendências')">Pendências</div>
-      <div class="tab" id="tabAnalise" onclick="mudarAba('Em análise')">Em Análise</div>
-      <div class="tab" id="tabAprovado" onclick="mudarAba('Aprovado')">Aprovados</div>
+      <div class="tab" id="tabConcluidos" onclick="mudarAba('Aprovado / Concluído')">Concluídos</div>
     </div>
 
     <div id="loading">Carregando projetos...</div>
@@ -524,12 +535,11 @@
   <div class="toast" id="toast"></div>
   <input type="file" id="inputDocIA" accept="application/pdf,image/*" style="display:none" onchange="processarArquivoIA(event)">
 
-  <!-- Modal Conferência da IA -->
   <div class="modal-bg" id="modalIA">
     <div class="modal">
-      <h2>Conferir Dados Extraídos pela IA</h2>
+      <h2>Conferir Extração da IA</h2>
       <div class="campo">
-        <label>Vincular a Projeto Existente (ou criar novo)</label>
+        <label>Projeto Vinculado</label>
         <select id="iaProjetoSelect" onchange="aoTrocarProjetoIA()">
           <option value="">+ Criar Novo Projeto e Pasta no Drive</option>
         </select>
@@ -553,17 +563,17 @@
       </div>
       <div class="row-2">
         <div class="campo">
-          <label>Protocolo / Processo</label>
-          <input type="text" id="iaProtocolo" placeholder="Ex: E 76714/2026">
+          <label>Protocolo / ART / NF</label>
+          <input type="text" id="iaProtocolo">
         </div>
         <div class="campo">
-          <label>Status</label>
+          <label>Etapa Atual</label>
           <select id="iaStatus">
-            <option value="Em análise">Em análise</option>
-            <option value="Com Pendências">Com Pendências</option>
+            <option value="Em Elaboração">Em Elaboração</option>
             <option value="Pronto p/ Protocolo">Pronto p/ Protocolo</option>
-            <option value="Aprovado">Aprovado</option>
-            <option value="Concluído">Concluído</option>
+            <option value="Em Análise">Em Análise</option>
+            <option value="Com Pendências">Com Pendências</option>
+            <option value="Aprovado / Concluído">Aprovado / Concluído</option>
           </select>
         </div>
       </div>
@@ -577,27 +587,33 @@
           <input type="text" id="iaPrazo" placeholder="dd/mm/aaaa">
         </div>
       </div>
-      <div class="campo">
-        <label>Subpasta Destino no Google Drive</label>
-        <select id="iaSubpasta">
-          <option value="01. Documentos Prefeitura">01. Documentos Prefeitura</option>
-          <option value="02. Documentos Cliente">02. Documentos Cliente</option>
-          <option value="03. Contrato e Procuração">03. Contrato e Procuração</option>
-          <option value="04. Estudo Preliminar">04. Estudo Preliminar</option>
-          <option value="05. Arquitetônico">05. Arquitetônico</option>
-          <option value="06. Estrutural">06. Estrutural</option>
-          <option value="07. Hidrossanitário">07. Hidrossanitário</option>
-          <option value="08. Elétrico">08. Elétrico</option>
-          <option value="09. Levantamento Topográfico">09. Levantamento Topográfico</option>
-          <option value="10. ART">10. ART</option>
-          <option value="11. 26XXXX  CONSTRUÇÃO - Entrega">11. 26XXXX  CONSTRUÇÃO - Entrega</option>
-          <option value="12. Placa de Obra">12. Placa de Obra</option>
-          <option value="13. NF">13. NF</option>
-          <option value="14. Render">14. Render</option>
-        </select>
+      <div class="row-2">
+        <div class="campo">
+          <label>Subpasta no Drive</label>
+          <select id="iaSubpasta">
+            <option value="01. Documentos Prefeitura">01. Documentos Prefeitura</option>
+            <option value="02. Documentos Cliente">02. Documentos Cliente</option>
+            <option value="03. Contrato e Procuração">03. Contrato e Procuração</option>
+            <option value="04. Estudo Preliminar">04. Estudo Preliminar</option>
+            <option value="05. Arquitetônico">05. Arquitetônico</option>
+            <option value="06. Estrutural">06. Estrutural</option>
+            <option value="07. Hidrossanitário">07. Hidrossanitário</option>
+            <option value="08. Elétrico">08. Elétrico</option>
+            <option value="09. Levantamento Topográfico">09. Levantamento Topográfico</option>
+            <option value="10. ART">10. ART</option>
+            <option value="11. 26XXXX  CONSTRUÇÃO - Entrega">11. 26XXXX  CONSTRUÇÃO - Entrega</option>
+            <option value="12. Placa de Obra">12. Placa de Obra</option>
+            <option value="13. NF">13. NF</option>
+            <option value="14. Render">14. Render</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label>Ref. Financeira (se NF/Valor)</label>
+          <input type="text" id="iaRefFin" placeholder="Ex: NF 12 - R$ 2.500">
+        </div>
       </div>
       <div class="campo">
-        <label>Resumo / Última Ação (IA)</label>
+        <label>Resumo / Pendências / Dados Extraídos</label>
         <textarea id="iaResumo"></textarea>
       </div>
       <div class="modal-btns">
@@ -607,12 +623,11 @@
     </div>
   </div>
 
-  <!-- Modal Edição / Cadastro Manual -->
   <div class="modal-bg" id="modalManual">
     <div class="modal">
       <h2 id="manualTitulo">Novo Projeto</h2>
       <div class="campo">
-        <label>Código / Nome da Pasta (opcional - gerado automático se vazio)</label>
+        <label>Código / Pasta (vazio cria automático)</label>
         <input type="text" id="mCodigoPasta" placeholder="Ex: 25. 261201 RESIDENCIAL - Cliente">
       </div>
       <div class="row-2">
@@ -638,13 +653,13 @@
           <input type="text" id="mProtocolo">
         </div>
         <div class="campo">
-          <label>Status</label>
+          <label>Etapa Atual</label>
           <select id="mStatus">
-            <option value="Em análise">Em análise</option>
-            <option value="Com Pendências">Com Pendências</option>
+            <option value="Em Elaboração">Em Elaboração</option>
             <option value="Pronto p/ Protocolo">Pronto p/ Protocolo</option>
-            <option value="Aprovado">Aprovado</option>
-            <option value="Concluído">Concluído</option>
+            <option value="Em Análise">Em Análise</option>
+            <option value="Com Pendências">Com Pendências</option>
+            <option value="Aprovado / Concluído">Aprovado / Concluído</option>
           </select>
         </div>
       </div>
@@ -659,7 +674,7 @@
         </div>
       </div>
       <div class="campo">
-        <label>Resumo / Última Ação</label>
+        <label>Resumo / Última Movimentação</label>
         <textarea id="mResumo"></textarea>
       </div>
       <div class="modal-btns">
@@ -669,7 +684,16 @@
     </div>
   </div>
 
-  <!-- Modal Opções do Card -->
+  <div class="modal-bg" id="modalHistorico" onclick="if(event.target===this) fecharModal('modalHistorico')">
+    <div class="modal">
+      <h2 id="histTitulo">Histórico do Projeto</h2>
+      <div id="histLista"></div>
+      <div class="modal-btns">
+        <button class="btn-sec" onclick="fecharModal('modalHistorico')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-bg" id="modalOpcoes" onclick="if(event.target===this) fecharModal('modalOpcoes')">
     <div class="modal">
       <h2 id="opcoesTitulo">Opções do Projeto</h2>
@@ -682,16 +706,27 @@
 </div>
 
 <script>
-  // >>> COLE AQUI A URL GERADA AO IMPLANTAR O CODE.GS <<<
-  const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQXnRZzpMuX9aRHXoH9nD-gWOmSKMy9p7rIEZrDp-yWkHE/exec';
-  const CACHE_KEY = 'arka_projetos_cache_v1';
+  const API_URL = 'COLE_AQUI_SUA_URL_DO_APPS_SCRIPT';
+  const CACHE_KEY = 'arka_projetos_cache_v2';
+  const ETAPAS = ['Em Elaboração', 'Pronto p/ Protocolo', 'Em Análise', 'Com Pendências', 'Aprovado / Concluído'];
 
-  let pinAtual = sessionStorage.getItem('arka_pin') || '';
+  let pinAtual = lerSessaoPin();
   let projetosGlobais = [];
-  let abaAtual = 'Todos';
+  let abaAtual = 'Ativos';
   let hintProjetoId = '';
   let arquivoPendenteIA = null;
   let editandoId = '';
+
+  function lerSessaoPin() {
+    try { return sessionStorage.getItem('arka_pin') || ''; } catch (e) { return ''; }
+  }
+
+  function salvarSessaoPin(val) {
+    try {
+      if (val) sessionStorage.setItem('arka_pin', val);
+      else sessionStorage.removeItem('arka_pin');
+    } catch (e) {}
+  }
 
   function salvarCache() {
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(projetosGlobais)); } catch (e) {}
@@ -706,10 +741,20 @@
 
   function mostrarToast(msg) {
     const t = document.getElementById('toast');
+    if (!t) return;
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(mostrarToast._timer);
     mostrarToast._timer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function exibirAppAposPin(projetos) {
+    projetosGlobais = Array.isArray(projetos) ? projetos : [];
+    salvarCache();
+    document.getElementById('pinScreen').style.display = 'none';
+    document.getElementById('appContent').style.display = 'block';
+    document.getElementById('loading').style.display = 'none';
+    renderizar();
   }
 
   function verificarPinAuto() {
@@ -724,6 +769,11 @@
     const pinDigitado = input.value.trim();
     if (pinDigitado.length < 4) return;
 
+    if (!API_URL || API_URL.indexOf('http') !== 0) {
+      document.getElementById('pinErro').textContent = 'Configure a URL do Apps Script na variável API_URL do index.html.';
+      return;
+    }
+
     const btn = document.querySelector('.pin-btn');
     btn.disabled = true;
     btn.textContent = 'Verificando...';
@@ -732,22 +782,17 @@
     try {
       const res = await fetch(`${API_URL}?pin=${encodeURIComponent(pinDigitado)}`);
       const data = await res.json();
-      if (!data.ok) {
-        document.getElementById('pinErro').textContent = data.erro || 'PIN incorreto.';
+      if (!data || !data.ok) {
+        document.getElementById('pinErro').textContent = (data && data.erro) || 'PIN incorreto.';
         input.value = '';
         input.focus();
         return;
       }
       pinAtual = pinDigitado;
-      sessionStorage.setItem('arka_pin', pinAtual);
-      projetosGlobais = data.projetos || [];
-      salvarCache();
-      document.getElementById('pinScreen').style.display = 'none';
-      document.getElementById('appContent').style.display = 'block';
-      document.getElementById('loading').style.display = 'none';
-      renderizar();
+      salvarSessaoPin(pinAtual);
+      exibirAppAposPin(data.projetos);
     } catch (err) {
-      document.getElementById('pinErro').textContent = 'Erro de conexão. Verifique a API_URL.';
+      document.getElementById('pinErro').textContent = 'Erro de conexão com o servidor.';
     } finally {
       btn.disabled = false;
       btn.textContent = 'Entrar';
@@ -761,8 +806,8 @@
       body: JSON.stringify({ ...payload, pin: pinAtual })
     });
     const data = await res.json();
-    if (data.authErro) {
-      sessionStorage.removeItem('arka_pin');
+    if (data && data.authErro) {
+      salvarSessaoPin('');
       location.reload();
       throw new Error('Sessão expirada.');
     }
@@ -770,59 +815,97 @@
   }
 
   async function carregar(silencioso = false) {
+    if (!API_URL || API_URL.indexOf('http') !== 0) {
+      document.getElementById('pinScreen').style.display = 'flex';
+      document.getElementById('appContent').style.display = 'none';
+      document.getElementById('pinErro').textContent = 'Configure a URL do Apps Script na variável API_URL do index.html.';
+      return;
+    }
+
     if (!silencioso && !projetosGlobais.length) {
       document.getElementById('loading').style.display = 'block';
     }
     try {
       const res = await fetch(`${API_URL}?pin=${encodeURIComponent(pinAtual)}`);
       const data = await res.json();
-      if (data.authErro) {
-        sessionStorage.removeItem('arka_pin');
-        location.reload();
+      if (data && data.authErro) {
+        salvarSessaoPin('');
+        pinAtual = '';
+        document.getElementById('appContent').style.display = 'none';
+        document.getElementById('pinScreen').style.display = 'flex';
+        document.getElementById('pinInput').focus();
         return;
       }
-      if (!data.ok) throw new Error(data.erro);
-      projetosGlobais = data.projetos || [];
-      document.getElementById('loading').style.display = 'none';
-      salvarCache();
-      renderizar();
+      if (!data || !data.ok) throw new Error((data && data.erro) || 'Falha ao carregar.');
+      exibirAppAposPin(data.projetos);
     } catch (err) {
+      document.getElementById('loading').style.display = 'none';
       if (!projetosGlobais.length) {
-        document.getElementById('loading').textContent = 'Erro ao carregar: ' + err.message;
+        document.getElementById('lista').innerHTML = `<div class="vazio">Erro ao carregar projetos: ${err.message}</div>`;
       }
     }
   }
 
   function mudarAba(aba) {
     abaAtual = aba;
-    document.getElementById('tabTodos').classList.toggle('active', aba === 'Todos');
+    document.getElementById('tabAtivos').classList.toggle('active', aba === 'Ativos');
+    document.getElementById('tabElaboracao').classList.toggle('active', aba === 'Em Elaboração');
+    document.getElementById('tabAnalise').classList.toggle('active', aba === 'Em Análise');
     document.getElementById('tabPendencias').classList.toggle('active', aba === 'Com Pendências');
-    document.getElementById('tabAnalise').classList.toggle('active', aba === 'Em análise');
-    document.getElementById('tabAprovado').classList.toggle('active', aba === 'Aprovado');
+    document.getElementById('tabConcluidos').classList.toggle('active', aba === 'Aprovado / Concluído');
     renderizar();
   }
 
-  function copiarTexto(txt) {
+  function copiarTexto(txt, msg) {
     if (!txt) return;
-    if (navigator.clipboard) navigator.clipboard.writeText(txt);
-    mostrarToast('Protocolo copiado: ' + txt);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).catch(() => {});
+    }
+    mostrarToast(msg || ('Copiado: ' + txt));
+  }
+
+  function copiarResumoWhatsApp(id) {
+    const p = projetosGlobais.find(x => x.id === id);
+    if (!p) return;
+    const linhas = [
+      `*Arka Engenharia — ${p.cliente || p.codigoPasta}*`,
+      `Órgão: ${p.orgao}${p.escopo ? ' | ' + p.escopo : ''}`,
+      `Etapa: ${p.status}`,
+      p.protocolo ? `Protocolo/Ref.: ${p.protocolo}` : '',
+      p.prazo ? `Prazo: ${p.prazo}` : '',
+      p.resumo ? `Atualização: ${p.resumo}` : ''
+    ].filter(Boolean);
+    copiarTexto(linhas.join('\n'), 'Resumo copiado para o WhatsApp!');
+  }
+
+  function prazoProximoOuVencido(prazoStr) {
+    if (!prazoStr) return false;
+    const partes = prazoStr.split('/');
+    if (partes.length !== 3) return false;
+    const d = new Date(parseInt(partes[2], 10), parseInt(partes[1], 10) - 1, parseInt(partes[0], 10));
+    if (isNaN(d.getTime())) return false;
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    const diffDias = (d - hoje) / (1000 * 60 * 60 * 24);
+    return diffDias <= 5;
   }
 
   function renderizar() {
     const orgao = document.getElementById('filtroOrgao').value;
     const busca = document.getElementById('campoBusca').value.toLowerCase().trim();
 
-    const ativos = projetosGlobais.filter(p => p.status !== 'Concluído');
-    document.getElementById('kpiTotal').textContent = ativos.length;
+    const ativos = projetosGlobais.filter(p => p.status !== 'Aprovado / Concluído');
+    document.getElementById('kpiAtivos').textContent = ativos.length;
     document.getElementById('kpiPendencias').textContent = projetosGlobais.filter(p => p.status === 'Com Pendências').length;
-    document.getElementById('kpiAnalise').textContent = projetosGlobais.filter(p => p.status === 'Em análise').length;
-    document.getElementById('kpiAprovados').textContent = projetosGlobais.filter(p => p.status === 'Aprovado').length;
+    document.getElementById('kpiAnalise').textContent = projetosGlobais.filter(p => p.status === 'Em Análise').length;
+    document.getElementById('kpiConcluidos').textContent = projetosGlobais.filter(p => p.status === 'Aprovado / Concluído').length;
 
-    let lista = projetosGlobais.filter(p => {
+    const lista = projetosGlobais.filter(p => {
       if (orgao !== 'Todos' && p.orgao !== orgao) return false;
-      if (abaAtual !== 'Todos' && p.status !== abaAtual) return false;
+      if (abaAtual === 'Ativos' && p.status === 'Aprovado / Concluído') return false;
+      if (abaAtual !== 'Ativos' && p.status !== abaAtual) return false;
       if (busca) {
-        const alvo = `${p.codigoPasta} ${p.cliente} ${p.protocolo} ${p.escopo} ${p.resumo} ${p.orgao}`.toLowerCase();
+        const alvo = `${p.codigoPasta} ${p.cliente} ${p.protocolo} ${p.escopo} ${p.resumo} ${p.orgao} ${p.status}`.toLowerCase();
         if (!alvo.includes(busca)) return false;
       }
       return true;
@@ -835,23 +918,27 @@
     }
 
     container.innerHTML = lista.map(p => {
-      let clsCard = '';
-      let clsBadge = 'b-analise';
+      let clsCard = 'st-elaboracao';
+      let clsBadge = 'b-elaboracao';
       if (p.status === 'Com Pendências') { clsCard = 'st-pendencias'; clsBadge = 'b-pendencias'; }
-      else if (p.status === 'Aprovado' || p.status === 'Concluído') { clsCard = 'st-aprovado'; clsBadge = 'b-aprovado'; }
-      else if (p.status === 'Pronto p/ Protocolo') { clsCard = 'st-analise'; clsBadge = 'b-pronto'; }
-      else { clsCard = 'st-analise'; }
+      else if (p.status === 'Em Análise') { clsCard = 'st-analise'; clsBadge = 'b-analise'; }
+      else if (p.status === 'Pronto p/ Protocolo') { clsCard = 'st-pronto'; clsBadge = 'b-pronto'; }
+      else if (p.status === 'Aprovado / Concluído') { clsCard = 'st-concluido'; clsBadge = 'b-concluido'; }
 
+      const protoEscapado = String(p.protocolo || '').replace(/'/g, "\\'");
       const chipProto = p.protocolo
-        ? `<span class="chip-proto" onclick="copiarTexto('${p.protocolo}')" title="Toque para copiar">📋 ${p.protocolo}</span>`
+        ? `<span class="chip-proto" onclick="copiarTexto('${protoEscapado}')" title="Toque para copiar">${p.protocolo}</span>`
         : `<span class="chip-meta">Sem protocolo</span>`;
 
-      const prazoHtml = p.prazo ? `<span class="chip-meta">⏳ Prazo: ${p.prazo}</span>` : '';
-      const resumoHtml = p.resumo ? `<div class="proj-resumo">${p.resumo}</div>` : '';
+      const urgente = p.status !== 'Aprovado / Concluído' && prazoProximoOuVencido(p.prazo);
+      const prazoHtml = p.prazo
+        ? `<span class="${urgente ? 'chip-prazo-alerta' : 'chip-meta'}">Prazo: ${p.prazo}</span>`
+        : '';
 
-      const linkPasta = p.pastaDrive ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank">📁 Pasta</a>` : '';
-      const linkProt = p.docProtocolo ? `<a class="btn-link" href="${p.docProtocolo}" target="_blank">📄 Protocolo</a>` : '';
-      const linkEntr = p.docEntrega ? `<a class="btn-link" href="${p.docEntrega}" target="_blank">📐 Prancha/ART</a>` : '';
+      const resumoHtml = p.resumo ? `<div class="proj-resumo">${p.resumo}</div>` : '';
+      const linkPasta = p.pastaDrive ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank">Pasta Drive</a>` : '';
+      const linkProt = p.docProtocolo ? `<a class="btn-link" href="${p.docProtocolo}" target="_blank">Protocolo/Parecer</a>` : '';
+      const linkEntr = p.docEntrega ? `<a class="btn-link" href="${p.docEntrega}" target="_blank">ART/Entrega</a>` : '';
 
       return `
         <article class="card-proj ${clsCard}">
@@ -873,11 +960,32 @@
               ${linkProt}
               ${linkEntr}
               <button class="btn-link ia-btn" onclick="iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
+              <button class="btn-link" onclick="copiarResumoWhatsApp('${p.id}')">WhatsApp</button>
             </div>
-            <button class="btn-more" onclick="abrirOpcoes('${p.id}')">⋯</button>
+            <button class="btn-more" onclick="abrirOpcoes('${p.id}')">...</button>
           </div>
         </article>`;
     }).join('');
+  }
+
+  function abrirHistorico(id) {
+    const p = projetosGlobais.find(x => x.id === id);
+    if (!p) return;
+    document.getElementById('histTitulo').textContent = 'Histórico — ' + (p.cliente || p.codigoPasta);
+    const lista = document.getElementById('histLista');
+    const hist = p.historico || [];
+    if (!hist.length) {
+      lista.innerHTML = `<div class="vazio">Nenhuma movimentação registrada ainda para este projeto.</div>`;
+    } else {
+      lista.innerHTML = hist.map(h => `
+        <div class="hist-item">
+          <div class="hist-topo">${h.dataHora} • ${h.tipoDoc}${h.subpasta && h.subpasta !== '-' ? ' (' + h.subpasta + ')' : ''}</div>
+          <div class="hist-resumo">${h.resumo || 'Registro atualizado.'}${h.refFinanceiro ? ' [' + h.refFinanceiro + ']' : ''}</div>
+          ${h.link ? `<a class="hist-link" href="${h.link}" target="_blank">Abrir arquivo no Drive</a>` : ''}
+        </div>
+      `).join('');
+    }
+    document.getElementById('modalHistorico').classList.add('open');
   }
 
   function iniciarImportacaoIA(projetoId) {
@@ -932,17 +1040,18 @@
     document.getElementById('iaCliente').value = a.cliente || '';
     document.getElementById('iaOrgao').value = a.orgao || 'Florianópolis';
     document.getElementById('iaProtocolo').value = a.protocolo || '';
-    document.getElementById('iaStatus').value = a.status || 'Em análise';
+    document.getElementById('iaStatus').value = ETAPAS.includes(a.status) ? a.status : 'Em Elaboração';
     document.getElementById('iaEscopo').value = a.escopo || '';
     document.getElementById('iaPrazo').value = a.prazo || '';
     document.getElementById('iaResumo').value = a.resumo || '';
+    document.getElementById('iaRefFin').value = a.refFinanceiro || '';
 
     const subSel = document.getElementById('iaSubpasta');
     subSel.value = Array.from(subSel.options).some(o => o.value === a.subpastaDestino)
       ? a.subpastaDestino
       : '01. Documentos Prefeitura';
 
-    window._tipoDocumentoIA = a.tipoDocumento || 'Protocolo / Parecer';
+    window._tipoDocumentoIA = a.tipoDocumento || 'Documento';
     document.getElementById('modalIA').classList.add('open');
   }
 
@@ -975,8 +1084,9 @@
       escopo: document.getElementById('iaEscopo').value.trim(),
       prazo: document.getElementById('iaPrazo').value.trim(),
       resumo: document.getElementById('iaResumo').value.trim(),
+      refFinanceiro: document.getElementById('iaRefFin').value.trim(),
       subpastaDestino: document.getElementById('iaSubpasta').value,
-      tipoDocumento: window._tipoDocumentoIA || 'Protocolo / Parecer',
+      tipoDocumento: window._tipoDocumentoIA || 'Documento',
       ...arquivoPendenteIA
     };
 
@@ -985,7 +1095,7 @@
       if (!res.ok) throw new Error(res.erro);
       fecharModal('modalIA');
       arquivoPendenteIA = null;
-      mostrarToast('Documento salvo no Drive e planilha atualizada!');
+      mostrarToast('Documento salvo no Drive e projeto atualizado!');
       await carregar(true);
     } catch (err) {
       mostrarToast('Erro ao salvar: ' + err.message);
@@ -1003,7 +1113,7 @@
     document.getElementById('mCliente').value = p ? p.cliente : '';
     document.getElementById('mOrgao').value = p ? p.orgao : 'Florianópolis';
     document.getElementById('mProtocolo').value = p ? p.protocolo : '';
-    document.getElementById('mStatus').value = p ? p.status : 'Em análise';
+    document.getElementById('mStatus').value = p ? p.status : 'Em Elaboração';
     document.getElementById('mEscopo').value = p ? p.escopo : '';
     document.getElementById('mPrazo').value = p ? p.prazo : '';
     document.getElementById('mResumo').value = p ? p.resumo : '';
@@ -1046,13 +1156,15 @@
     const p = projetosGlobais.find(x => x.id === id);
     if (!p) return;
     document.getElementById('opcoesTitulo').textContent = p.cliente || p.codigoPasta;
-    const statusLista = ['Em análise', 'Com Pendências', 'Pronto p/ Protocolo', 'Aprovado', 'Concluído'];
-    let html = statusLista
+
+    let html = `<button class="btn-opcao" onclick="fecharModal('modalOpcoes'); abrirHistorico('${p.id}')">Ver Histórico do Projeto</button>`;
+    html += ETAPAS
       .filter(s => s !== p.status)
-      .map(s => `<button class="btn-opcao" onclick="fecharModal('modalOpcoes'); mudarStatusRapido('${p.id}', '${s}')">Marcar como ${s}</button>`)
+      .map(s => `<button class="btn-opcao" onclick="fecharModal('modalOpcoes'); mudarStatusRapido('${p.id}', '${s}')">Mover para: ${s}</button>`)
       .join('');
     html += `<button class="btn-opcao" onclick="fecharModal('modalOpcoes'); abrirModalProjeto('${p.id}')">Editar Dados do Projeto</button>`;
     html += `<button class="btn-opcao perigo" onclick="fecharModal('modalOpcoes'); excluirProjeto('${p.id}')">Excluir Projeto</button>`;
+
     document.getElementById('opcoesLista').innerHTML = html;
     document.getElementById('modalOpcoes').classList.add('open');
   }
@@ -1064,13 +1176,15 @@
     p.status = novoStatus;
     salvarCache();
     renderizar();
-    mostrarToast('Status atualizado: ' + novoStatus);
+    mostrarToast('Etapa atualizada: ' + novoStatus);
 
     postAPI({ acao: 'alterarStatus', id, status: novoStatus }).then(res => {
       if (!res.ok) {
         p.status = antigo;
         renderizar();
         mostrarToast('Erro: ' + res.erro);
+      } else {
+        carregar(true);
       }
     });
   }
@@ -1110,18 +1224,15 @@
   }
 
   if (pinAtual) {
-    document.getElementById('pinScreen').style.display = 'none';
-    document.getElementById('appContent').style.display = 'block';
     const cached = lerCache();
     if (cached && cached.length) {
-      projetosGlobais = cached;
-      document.getElementById('loading').style.display = 'none';
-      renderizar();
+      exibirAppAposPin(cached);
       carregar(true);
     } else {
       carregar();
     }
   } else {
+    document.getElementById('pinScreen').style.display = 'flex';
     document.getElementById('pinInput').focus();
   }
 </script>
