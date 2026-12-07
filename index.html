@@ -1532,7 +1532,7 @@
     }).join('');
   }
 
-  function abrirDetalheProjeto(id) {
+ function abrirDetalheProjeto(id) {
     const p = projetosGlobais.find(x => x.id === id);
     if (!p) return;
     detalheProjetoIdAtual = id;
@@ -1540,48 +1540,185 @@
     const optionsStatus = ETAPAS.map(st =>
       `<option value="${st}" ${st === p.status ? 'selected' : ''}>${st}</option>`
     ).join('');
-    function ativarEdicaoTituloInline() {
-  document.getElementById('detalheTituloView').style.display = 'none';
-  const wrap = document.getElementById('detalheTituloEditWrap');
-  wrap.style.display = 'flex';
-  const inp = document.getElementById('detalheTituloInput');
-  inp.focus();
-  inp.select();
-}
 
-function cancelarEdicaoTituloInline() {
-  document.getElementById('detalheTituloEditWrap').style.display = 'none';
-  document.getElementById('detalheTituloView').style.display = 'block';
-}
+    const icoFolder = `<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
+    const icoDoc = `<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>`;
 
-async function salvarTituloInline(id) {
-  const p = projetosGlobais.find(x => x.id === id);
-  if (!p) return;
-  const novoTitulo = document.getElementById('detalheTituloInput').value.trim();
-  if (!novoTitulo) return mostrarToast('O título não pode ficar vazio.');
+    const area = parseNumBR(p.areaTerreno);
+    const toPct = parseNumBR(p.taxaOcupacao);
+    const ca = parseNumBR(p.coefAproveitamento);
+    const toMaxStr = (!isNaN(area) && !isNaN(toPct)) ? fmtNum(area * (toPct / 100)) : '-';
+    const caMaxStr = (!isNaN(area) && !isNaN(ca)) ? fmtNum(area * ca) : '-';
 
-  const tituloAnterior = p.cliente;
-  p.cliente = novoTitulo;
-  salvarCache();
-  renderizar();
-  abrirDetalheProjeto(id);
-  mostrarToast('Título atualizado!');
+    const endResumo = formatarResumoEnderecoObj(p);
+    const mapsUrl = endResumo ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(endResumo) : '';
+    const whatsUrl = montarUrlWhatsApp(p.contato);
 
-  try {
-    const dados = {
-      ...p,
-      cliente: novoTitulo
-    };
-    const res = await postAPI({ acao: 'salvarProjeto', dados });
-    if (!res.ok) throw new Error(res.erro);
-    await carregar(true);
-  } catch (err) {
-    p.cliente = tituloAnterior;
+    const hist = p.historico || [];
+    const arquivos = hist.filter(h => h.link);
+
+    const arquivosHtml = arquivos.length
+      ? arquivos.map(a => `
+          <div class="arquivo-card">
+            <div class="arquivo-info">
+              <strong>${a.tipoDoc}${a.protocolo ? ' • ' + a.protocolo : ''}</strong>
+              <span>${a.subpasta && a.subpasta !== '-' ? a.subpasta + ' • ' : ''}${a.dataHora}</span>
+            </div>
+            <a class="btn-link" href="${a.link}" target="_blank">${icoDoc} Abrir</a>
+          </div>
+        `).join('')
+      : `<div style="font-size:13px; color:var(--muted);">Nenhum arquivo anexado via app ainda. Use "+ Doc IA" para importar PDFs, consultas de viabilidade, ARTs ou NFs.</div>`;
+
+    const histHtml = hist.length
+      ? hist.map(h => `
+          <div class="hist-item">
+            <div class="hist-topo">${h.dataHora} • ${h.tipoDoc}${h.subpasta && h.subpasta !== '-' ? ' (' + h.subpasta + ')' : ''}</div>
+            <div class="hist-resumo">${h.resumo || 'Atualizado.'}${h.refFinanceiro ? ' [' + h.refFinanceiro + ']' : ''}</div>
+          </div>
+        `).join('')
+      : `<div style="font-size:13px; color:var(--muted);">Sem movimentações registradas ainda.</div>`;
+
+    const protoEscapado = String(p.protocolo || '').replace(/'/g, "\\'");
+    const endEscapado = String(endResumo || '').replace(/'/g, "\\'");
+    const tituloEscapado = String(p.cliente || p.codigoPasta || '').replace(/"/g, '&quot;');
+
+    document.getElementById('detalheConteudo').innerHTML = `
+      <div class="trello-header">
+        <div>
+          <div class="trello-title" id="detalheTituloView" style="cursor:pointer;" title="Clique para editar o título" onclick="ativarEdicaoTituloInline()">
+            ${p.cliente || p.codigoPasta}
+          </div>
+          <div id="detalheTituloEditWrap" style="display:none; margin-top:4px; gap:6px; align-items:center;">
+            <input type="text" id="detalheTituloInput" value="${tituloEscapado}" style="padding:7px 10px; border:1px solid var(--orange); border-radius:8px; font-size:15px; font-weight:700; color:var(--navy); width:240px;">
+            <button type="button" class="btn-mini" style="background:var(--orange); color:#fff; border-color:var(--orange);" onclick="salvarTituloInline('${p.id}')">Salvar</button>
+            <button type="button" class="btn-mini" onclick="cancelarEdicaoTituloInline()">Cancelar</button>
+          </div>
+          <div class="trello-sub">${p.codigoPasta ? 'Pasta: ' + p.codigoPasta + ' • ' : ''}${p.orgao}${p.escopo ? ' • ' + p.escopo : ''}</div>
+        </div>
+        <button class="btn-close-x" onclick="fecharModal('modalDetalhe')">×</button>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Etapa e Ações Rápidas</div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <select class="status-select ${vis.badge}" onchange="mudarStatusRapido('${p.id}', this.value)">
+            ${optionsStatus}
+          </select>
+          ${p.pastaDrive ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank">${icoFolder} Pasta Drive</a>` : ''}
+          <button class="btn-link ia-btn" onclick="iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
+          <button class="btn-link" onclick="copiarResumoWhatsApp('${p.id}')">Copiar WhatsApp</button>
+          ${whatsUrl ? `<a class="btn-link whats-btn" href="${whatsUrl}" target="_blank">Chamar no Whats</a>` : ''}
+          ${mapsUrl ? `<a class="btn-link" href="${mapsUrl}" target="_blank">Google Maps</a>` : ''}
+        </div>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Protocolos, Responsável, ART e Imóvel</div>
+        <div class="trello-grid">
+          <div class="trello-box">
+            <small>Protocolo Interno Arka</small>
+            <strong>${p.protocoloInterno || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Protocolo Prefeitura</small>
+            <strong>${p.protocolo ? `<span style="cursor:pointer;" onclick="copiarTexto('${protoEscapado}')">${p.protocolo} (copiar)</span>` : 'Não informado'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Responsável / ART</small>
+            <strong>${[p.responsavel, p.art ? 'ART: ' + p.art : ''].filter(Boolean).join(' • ') || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Contato / Prazo</small>
+            <strong>${[p.contato, p.prazo ? 'Prazo: ' + p.prazo : ''].filter(Boolean).join(' • ') || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Endereço Completo</small>
+            <strong>${endResumo ? `<span style="cursor:pointer;" onclick="copiarTexto('${endEscapado}', 'Endereço copiado!')">${endResumo}</span>` : '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Lote / Quadra / Inscrição Imobiliária</small>
+            <strong>${[p.lote ? 'Lt ' + p.lote : '', p.quadra ? 'Qd ' + p.quadra : '', p.imobiliaria].filter(Boolean).join(' • ') || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Área Terreno / TO / CA</small>
+            <strong>${[p.areaTerreno ? p.areaTerreno + ' m²' : '', p.taxaOcupacao ? 'TO ' + p.taxaOcupacao + '%' : '', p.coefAproveitamento ? 'CA ' + p.coefAproveitamento : ''].filter(Boolean).join(' • ') || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>Índices Máximos (TO / CA)</small>
+            <strong>TO: ${toMaxStr} | CA: ${caMaxStr}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Resumo / Última Movimentação</div>
+        <div class="proj-resumo">${p.resumo || 'Nenhuma observação registrada.'}</div>
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Documentos do Projeto (${arquivos.length})</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          ${p.docProtocolo ? `<a class="btn-link" href="${p.docProtocolo}" target="_blank">${icoDoc} Último Protocolo/Parecer</a>` : ''}
+          ${p.docEntrega ? `<a class="btn-link" href="${p.docEntrega}" target="_blank">${icoDoc} Prancha / ART Vigente</a>` : ''}
+        </div>
+        ${arquivosHtml}
+      </div>
+
+      <div class="trello-section">
+        <div class="trello-sec-title">Histórico Cronológico</div>
+        ${histHtml}
+      </div>
+
+      <div class="trello-footer">
+        <div style="display:flex; gap:8px;">
+          <button class="btn-link" onclick="fecharModal('modalDetalhe'); abrirModalProjeto('${p.id}')">Editar Dados</button>
+          <button class="btn-danger-pill" onclick="fecharModal('modalDetalhe'); excluirProjeto('${p.id}')">Excluir</button>
+        </div>
+        <button class="btn-link" onclick="fecharModal('modalDetalhe')">Fechar</button>
+      </div>
+    `;
+
+    document.getElementById('modalDetalhe').classList.add('open');
+  }
+
+  function ativarEdicaoTituloInline() {
+    document.getElementById('detalheTituloView').style.display = 'none';
+    const wrap = document.getElementById('detalheTituloEditWrap');
+    wrap.style.display = 'flex';
+    const inp = document.getElementById('detalheTituloInput');
+    inp.focus();
+    inp.select();
+  }
+
+  function cancelarEdicaoTituloInline() {
+    document.getElementById('detalheTituloEditWrap').style.display = 'none';
+    document.getElementById('detalheTituloView').style.display = 'block';
+  }
+
+  async function salvarTituloInline(id) {
+    const p = projetosGlobais.find(x => x.id === id);
+    if (!p) return;
+    const novoTitulo = document.getElementById('detalheTituloInput').value.trim();
+    if (!novoTitulo) return mostrarToast('O título não pode ficar vazio.');
+
+    const tituloAnterior = p.cliente;
+    p.cliente = novoTitulo;
     salvarCache();
     renderizar();
-    mostrarToast('Erro ao salvar título: ' + err.message);
+    abrirDetalheProjeto(id);
+    mostrarToast('Título atualizado!');
+
+    try {
+      const res = await postAPI({ acao: 'salvarProjeto', dados: { ...p, cliente: novoTitulo } });
+      if (!res.ok) throw new Error(res.erro);
+      await carregar(true);
+    } catch (err) {
+      p.cliente = tituloAnterior;
+      salvarCache();
+      renderizar();
+      mostrarToast('Erro ao salvar título: ' + err.message);
+    }
   }
-}
 
     const icoFolder = `<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
     const icoDoc = `<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>`;
