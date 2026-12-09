@@ -19,6 +19,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   let arquivoPendenteIA = null;
   let editandoId = '';
   let detalheProjetoIdAtual = '';
+  let salvandoManual = false;
 
   function lerSessaoPin() {
     try { return sessionStorage.getItem('arka_pin') || ''; } catch (e) { return ''; }
@@ -31,7 +32,115 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     } catch (e) {}
   }
 
+  function normalizarPastaDrive(valor) {
+    const pasta = String(valor || '').trim();
+    if (!pasta) return '';
+
+    try {
+      const url = new URL(pasta);
+      const idPasta = url.pathname.match(/\/folders\/([^/]+)/i);
+      const idQuery = url.searchParams.get('id');
+      if (idPasta) return 'drive-id:' + idPasta[1];
+      if (idQuery) return 'drive-id:' + idQuery;
+      return (url.origin + url.pathname).replace(/\/+$/, '').toLowerCase();
+    } catch (e) {
+      const semQuery = pasta.split(/[?#]/)[0].replace(/\/+$/, '');
+      const idPasta = semQuery.match(/\/folders\/([^/]+)/i);
+      if (idPasta) return 'drive-id:' + idPasta[1];
+      return semQuery.toLowerCase();
+    }
+  }
+
+  function normalizarIdentificador(valor) {
+    return String(valor || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function obterDataAtualizacao(projeto) {
+    const campos = ['atualizadoEm', 'updatedAt', 'dataAtualizacao', 'ultimaAtualizacao', 'modifiedTime'];
+    for (const campo of campos) {
+      const valor = projeto[campo];
+      if (!valor) continue;
+      const br = String(valor).match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+      if (br) return new Date(+br[3], +br[2] - 1, +br[1], +(br[4] || 0), +(br[5] || 0), +(br[6] || 0)).getTime();
+      const data = new Date(valor);
+      if (!isNaN(data.getTime())) return data.getTime();
+    }
+    return 0;
+  }
+
+  function pontuarCompletudeProjeto(projeto) {
+    return Object.entries(projeto).reduce((total, [chave, valor]) => {
+      if (chave === 'historico' || valor === null || valor === undefined || valor === '') return total;
+      if (Array.isArray(valor) && !valor.length) return total;
+      return total + 1;
+    }, 0);
+  }
+
+  function deduplicarProjetos(lista) {
+    const itens = Array.isArray(lista) ? lista.filter(p => p && typeof p === 'object' && !Array.isArray(p)) : [];
+    const pais = itens.map((_, indice) => indice);
+    const encontrar = indice => pais[indice] === indice ? indice : (pais[indice] = encontrar(pais[indice]));
+    const unir = (a, b) => {
+      const raizA = encontrar(a);
+      const raizB = encontrar(b);
+      if (raizA !== raizB) pais[raizB] = raizA;
+    };
+    const vistos = new Map();
+
+    itens.forEach((projeto, indice) => {
+      const chaves = [
+        projeto.id ? 'id:' + String(projeto.id).trim() : '',
+        normalizarPastaDrive(projeto.pastaDrive),
+        projeto.protocoloInterno ? 'protocolo:' + normalizarIdentificador(projeto.protocoloInterno) : ''
+      ].filter(Boolean);
+      chaves.forEach(chave => {
+        if (vistos.has(chave)) unir(indice, vistos.get(chave));
+        else vistos.set(chave, indice);
+      });
+    });
+
+    const grupos = new Map();
+    itens.forEach((projeto, indice) => {
+      const raiz = encontrar(indice);
+      if (!grupos.has(raiz)) grupos.set(raiz, []);
+      grupos.get(raiz).push(projeto);
+    });
+
+    return Array.from(grupos.values()).map(grupo => {
+      const ordenados = grupo.slice().sort((a, b) => {
+        const dataA = obterDataAtualizacao(a);
+        const dataB = obterDataAtualizacao(b);
+        if (dataA && dataB && dataA !== dataB) return dataB - dataA;
+        if (dataA !== dataB) return dataB - dataA;
+        return pontuarCompletudeProjeto(b) - pontuarCompletudeProjeto(a);
+      });
+      const consolidado = {};
+      ordenados.forEach(projeto => {
+        Object.entries(projeto).forEach(([chave, valor]) => {
+          const vazio = valor === null || valor === undefined || valor === '' || (Array.isArray(valor) && !valor.length);
+          const atualVazio = consolidado[chave] === null || consolidado[chave] === undefined || consolidado[chave] === '' || (Array.isArray(consolidado[chave]) && !consolidado[chave].length);
+          if (atualVazio && !vazio && chave !== 'historico') consolidado[chave] = valor;
+        });
+      });
+
+      const idReal = ordenados.find(p => p.id && !/^temp-/i.test(String(p.id)));
+      if (idReal) consolidado.id = idReal.id;
+      const historico = [];
+      const vistosHistorico = new Set();
+      ordenados.forEach(projeto => (Array.isArray(projeto.historico) ? projeto.historico : []).forEach(item => {
+        const chave = JSON.stringify(item);
+        if (!vistosHistorico.has(chave)) {
+          vistosHistorico.add(chave);
+          historico.push(item);
+        }
+      }));
+      if (historico.length) consolidado.historico = historico;
+      return consolidado;
+    });
+  }
+
   function salvarCache() {
+    projetosGlobais = deduplicarProjetos(projetosGlobais);
     try { localStorage.setItem(CACHE_KEY, JSON.stringify({ projetos: projetosGlobais, proximo: proximoProtInternoServidor })); } catch (e) {}
   }
 
@@ -244,7 +353,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     if (data && data.proximoProtocoloInterno) {
       proximoProtInternoServidor = data.proximoProtocoloInterno;
     }
-    projetosGlobais = lista.filter(p => !isBombeirosItem(p));
+    projetosGlobais = deduplicarProjetos(lista.filter(p => p && !isBombeirosItem(p)));
     salvarCache();
     document.getElementById('pinScreen').style.display = 'none';
     document.getElementById('appContent').style.display = 'block';
@@ -876,50 +985,71 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   }
 
   async function salvarManual() {
+    if (salvandoManual) return;
     const cliente = document.getElementById('mCliente').value.trim();
     if (!cliente) return mostrarToast('Informe o nome do cliente/empreendimento.');
 
-    const exist = projetosGlobais.find(x => x.id === editandoId);
-    const dados = {
-      id: editandoId,
-      categoria: 'Projeto',
-      codigoPasta: document.getElementById('mCodigoPasta').value.trim(),
-      pastaDrive: document.getElementById('mPastaDrive').value.trim(),
-      cliente: cliente,
-      responsavel: document.getElementById('mResponsavel').value.trim(),
-      contato: document.getElementById('mContato').value.trim(),
-      protocoloInterno: document.getElementById('mProtInterno').value.trim(),
-      protocolo: document.getElementById('mProtocolo').value.trim(),
-      art: document.getElementById('mArt').value.trim(),
-      status: document.getElementById('mStatus').value,
-      orgao: document.getElementById('mOrgao').value,
-      escopo: lerEscopoForm('m'),
-      prazo: document.getElementById('mPrazo').value.trim(),
-      endereco: document.getElementById('mEndereco').value.trim(),
-      numero: document.getElementById('mNumero').value.trim(),
-      bairro: document.getElementById('mBairro').value.trim(),
-      cidade: document.getElementById('mCidade').value.trim(),
-      cep: document.getElementById('mCep').value.trim(),
-      lote: document.getElementById('mLote').value.trim(),
-      quadra: document.getElementById('mQuadra').value.trim(),
-      imobiliaria: document.getElementById('mImobiliaria').value.trim(),
-      areaTerreno: document.getElementById('mArea').value.trim(),
-      taxaOcupacao: document.getElementById('mTO').value.trim(),
-      coefAproveitamento: document.getElementById('mCA').value.trim(),
-      resumo: document.getElementById('mResumo').value.trim(),
-      docProtocolo: exist ? exist.docProtocolo : '',
-      docEntrega: exist ? exist.docEntrega : ''
-    };
+    salvandoManual = true;
+    const btn = document.getElementById('btnSalvarManual');
+    const textoBotao = btn.textContent;
+    const projetosAntes = projetosGlobais.slice();
+    btn.disabled = true;
+    btn.textContent = 'Salvando...';
 
-    fecharModal('modalManual');
-    mostrarToast('Salvando projeto...');
     try {
+      const exist = projetosGlobais.find(x => x.id === editandoId);
+      const dados = {
+        id: editandoId,
+        categoria: 'Projeto',
+        codigoPasta: document.getElementById('mCodigoPasta').value.trim(),
+        pastaDrive: document.getElementById('mPastaDrive').value.trim(),
+        cliente: cliente,
+        responsavel: document.getElementById('mResponsavel').value.trim(),
+        contato: document.getElementById('mContato').value.trim(),
+        protocoloInterno: document.getElementById('mProtInterno').value.trim(),
+        protocolo: document.getElementById('mProtocolo').value.trim(),
+        art: document.getElementById('mArt').value.trim(),
+        status: document.getElementById('mStatus').value,
+        orgao: document.getElementById('mOrgao').value,
+        escopo: lerEscopoForm('m'),
+        prazo: document.getElementById('mPrazo').value.trim(),
+        endereco: document.getElementById('mEndereco').value.trim(),
+        numero: document.getElementById('mNumero').value.trim(),
+        bairro: document.getElementById('mBairro').value.trim(),
+        cidade: document.getElementById('mCidade').value.trim(),
+        cep: document.getElementById('mCep').value.trim(),
+        lote: document.getElementById('mLote').value.trim(),
+        quadra: document.getElementById('mQuadra').value.trim(),
+        imobiliaria: document.getElementById('mImobiliaria').value.trim(),
+        areaTerreno: document.getElementById('mArea').value.trim(),
+        taxaOcupacao: document.getElementById('mTO').value.trim(),
+        coefAproveitamento: document.getElementById('mCA').value.trim(),
+        resumo: document.getElementById('mResumo').value.trim(),
+        docProtocolo: exist ? exist.docProtocolo : '',
+        docEntrega: exist ? exist.docEntrega : ''
+      };
+
+      const otimista = { ...(exist || {}), ...dados, id: editandoId || ('temp-' + Date.now()) };
+      if (exist && Array.isArray(exist.historico)) otimista.historico = exist.historico;
+      projetosGlobais = deduplicarProjetos([...projetosGlobais.filter(p => p.id !== editandoId), otimista]);
+      salvarCache();
+      renderizar();
+      fecharModal('modalManual');
+      mostrarToast('Salvando projeto...');
+
       const res = await postAPI({ acao: 'salvarProjeto', dados });
-      if (!res.ok) throw new Error(res.erro);
+      if (!res.ok) throw new Error(res.erro || 'Falha ao salvar projeto.');
       await carregar(true);
       mostrarToast('Projeto salvo!');
     } catch (err) {
+      projetosGlobais = deduplicarProjetos(projetosAntes);
+      salvarCache();
+      renderizar();
       mostrarToast('Erro: ' + err.message);
+    } finally {
+      salvandoManual = false;
+      btn.disabled = false;
+      btn.textContent = textoBotao;
     }
   }
 
