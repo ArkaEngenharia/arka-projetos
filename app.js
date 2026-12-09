@@ -301,7 +301,16 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   }
 
   function alternarEscopos(prefixo) {
-    document.getElementById(prefixo + 'EscopoDropdown').classList.toggle('open');
+    const dropdown = document.getElementById(prefixo + 'EscopoDropdown');
+    const abrir = !dropdown.classList.contains('open');
+    document.querySelectorAll('.escopo-dropdown.open').forEach(item => item.classList.remove('open'));
+    if (abrir) dropdown.classList.add('open');
+  }
+
+  function fecharEscoposAoClicarFora(event) {
+    const alvo = event.target instanceof Element ? event.target : event.target.parentElement;
+    if (alvo && alvo.closest('.campo-escopos')) return;
+    document.querySelectorAll('.escopo-dropdown.open').forEach(item => item.classList.remove('open'));
   }
 
   function aoSelecionarOutroEscopo(prefixo) {
@@ -415,6 +424,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
   }
 
+  function marcarTituloManualAlterado() {
+    tituloManualAlterado = true;
+  }
+
   function atualizarTituloAutomatico(prefixo) {
     if (prefixo !== 'm' || tituloManualAlterado) return;
     document.getElementById('mTitulo').value = gerarTituloProjeto({
@@ -457,11 +470,11 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   }
 
   function formatarResumoEnderecoObj(p) {
-    const rua = String(p.endereco || '').trim();
-    const numRaw = String(p.numero || '').trim();
-    const bairro = String(p.bairro || '').trim();
-    const cidade = String(p.cidade || '').trim();
-    const cep = String(p.cep || '').trim();
+    const rua = valorSeguro(p.endereco);
+    const numRaw = valorSeguro(p.numero);
+    const bairro = valorSeguro(p.bairro);
+    const cidade = valorSeguro(p.cidade);
+    const cep = valorSeguro(p.cep);
 
     let ruaComNum = rua;
     if (rua && numRaw) {
@@ -1259,7 +1272,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       codigoInput.readOnly = false;
     }
 
-    tituloManualAlterado = !!p;
+    tituloManualAlterado = false;
+    if (p) tituloManualAlterado = true;
     document.getElementById('mPastaDrive').value = valorSeguro(p && p.pastaDrive);
     document.getElementById('mCliente').value = valorSeguro(p && (p.contratante || p.cliente));
     preencherEmpreendimento('m', valorSeguro(p && (p.tipoEmpreendimento || p.empreendimento)));
@@ -1486,3 +1500,5 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     document.getElementById('pinScreen').style.display = 'flex';
     document.getElementById('pinInput').focus();
   }
+
+  document.addEventListener('click', fecharEscoposAoClicarFora);

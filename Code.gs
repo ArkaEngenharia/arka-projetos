@@ -778,10 +778,13 @@ function selecionarModeloDocumento_(pastaModelos, tipoDocumento, tipoPessoa) {
 	if (temPF && perfil !== 'pf' || temPJ && perfil !== 'pj') return null;
 	const mime = texto_(file.getMimeType());
 	const nativo = mime === MIME_GOOGLE_DOC;
+	const nomeNativoPreferido = tipo === 'contrato' && nome.indexOf('modelo contrato de prestacao de servico') >= 0 &&
+	  ((perfil === 'pf' && temPF) || (perfil === 'pj' && temPJ));
 	let score = nativo ? 100 : 0;
 	if (perfil === 'pf' && temPF || perfil === 'pj' && temPJ) score += 50;
 	if (nome.indexOf('modelo') >= 0) score += 20;
 	if (nome.indexOf('prestacao de servico') >= 0) score += 10;
+	if (nomeNativoPreferido && nativo) score += 1000;
 	if (mime === MIME_DOCX || /\.docx$/i.test(file.getName())) score += 1;
 	return { file: file, score: score, nativo: nativo, perfilEspecifico: temPF || temPJ };
   }).filter(Boolean).sort((a, b) => b.score - a.score);
@@ -830,7 +833,10 @@ function substituirPlaceholdersDocumento_(doc, projeto) {
 	'{{TIPO_EMPREENDIMENTO}}': texto_(p.tipoEmpreendimento || p.empreendimento),
 	'{{AREA_CONSTRUIDA}}': texto_(p.areaConstruida || p.areaTerreno),
 	'{{CIDADE_FORO}}': texto_(p.cidade) || texto_(p.orgao),
-	'{{DATA_EXTENSO}}': dataExtenso_(new Date())
+	'{{DATA_EXTENSO}}': dataExtenso_(new Date()),
+	'{{PARCEIRO}}': texto_(p.parceiro),
+	'{{CONTATO_RESPONSAVEL}}': texto_(p.contatoResponsavel || p.responsavel),
+	'{{RESUMO_PROJETO}}': texto_(p.resumo)
   };
   const body = doc.getBody();
   Object.keys(placeholders).forEach(token => {
