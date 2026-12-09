@@ -151,8 +151,8 @@
       </div>
       <div class="row-3">
         <div class="campo">
-          <label>Cliente</label>
-          <input type="text" id="iaCliente" placeholder="Nome do cliente final">
+          <label>Contratante / Cliente</label>
+          <input type="text" id="iaCliente" placeholder="Nome do contratante ou cliente final">
         </div>
         <div class="campo">
           <label>Tipo de Empreendimento</label>
@@ -169,11 +169,15 @@
           <input class="campo-outro" type="text" id="iaEmpreendimentoOutro" placeholder="Informe o tipo" style="display:none; margin-top:6px;">
         </div>
         <div class="campo">
-          <label>Responsável</label>
+          <label>Contato / Responsável</label>
           <input type="text" id="iaResponsavel" placeholder="Ex: Edson">
         </div>
       </div>
-      <div class="row-2">
+      <div class="row-3">
+        <div class="campo">
+          <label>Tipo de Pessoa (documentos)</label>
+          <select id="iaTipoPessoa" onchange="atualizarCamposPessoa('ia')"><option value="PF">Pessoa Física (PF)</option><option value="PJ">Pessoa Jurídica (PJ)</option></select>
+        </div>
         <div class="campo">
           <label>Contato (WhatsApp)</label>
           <input type="text" id="iaContato" placeholder="48999999999">
@@ -185,6 +189,15 @@
             <button type="button" class="btn-mini" onclick="fixarParceiro('ia')">Fixar</button>
           </div>
         </div>
+      </div>
+      <div class="row-2 campos-pessoa" id="iaCamposPF">
+        <div class="campo"><label>CPF do Contratante</label><input type="text" id="iaCpfPF" inputmode="numeric" placeholder="000.000.000-00"></div>
+      </div>
+      <div class="row-4 campos-pessoa" id="iaCamposPJ" style="display:none;">
+        <div class="campo"><label>Razão Social</label><input type="text" id="iaRazaoSocial" placeholder="Razão social"></div>
+        <div class="campo"><label>CNPJ</label><input type="text" id="iaCnpj" inputmode="numeric" placeholder="00.000.000/0000-00"></div>
+        <div class="campo"><label>Representante Legal</label><input type="text" id="iaRepresentanteLegal" placeholder="Nome completo"></div>
+        <div class="campo"><label>CPF do Representante</label><input type="text" id="iaCpfRepresentante" inputmode="numeric" placeholder="000.000.000-00"></div>
       </div>
       <div class="row-4">
         <div class="campo">
@@ -362,8 +375,8 @@
 
       <div class="row-3">
         <div class="campo">
-          <label>Cliente</label>
-          <input type="text" id="mCliente" oninput="atualizarTituloAutomatico('m')" placeholder="Nome do cliente final">
+          <label>Contratante / Cliente</label>
+          <input type="text" id="mCliente" oninput="atualizarTituloAutomatico('m')" placeholder="Nome do contratante ou cliente final">
         </div>
         <div class="campo">
           <label>Tipo de Empreendimento</label>
@@ -380,11 +393,15 @@
           <input class="campo-outro" type="text" id="mEmpreendimentoOutro" oninput="atualizarTituloAutomatico('m')" placeholder="Informe o tipo" style="display:none; margin-top:6px;">
         </div>
         <div class="campo">
-          <label>Responsável</label>
+          <label>Contato / Responsável</label>
           <input type="text" id="mResponsavel" oninput="atualizarTituloAutomatico('m')" placeholder="Ex: Edson">
         </div>
       </div>
-      <div class="row-2">
+      <div class="row-3">
+        <div class="campo">
+          <label>Tipo de Pessoa (documentos)</label>
+          <select id="mTipoPessoa" onchange="atualizarCamposPessoa('m')"><option value="PF">Pessoa Física (PF)</option><option value="PJ">Pessoa Jurídica (PJ)</option></select>
+        </div>
         <div class="campo">
           <label>Contato (WhatsApp)</label>
           <div class="input-com-acao">
@@ -400,7 +417,15 @@
           </div>
         </div>
       </div>
-
+      <div class="row-2 campos-pessoa" id="mCamposPF">
+        <div class="campo"><label>CPF do Contratante</label><input type="text" id="mCpfPF" inputmode="numeric" placeholder="000.000.000-00"></div>
+      </div>
+      <div class="row-4 campos-pessoa" id="mCamposPJ" style="display:none;">
+        <div class="campo"><label>Razão Social</label><input type="text" id="mRazaoSocial" placeholder="Razão social"></div>
+        <div class="campo"><label>CNPJ</label><input type="text" id="mCnpj" inputmode="numeric" placeholder="00.000.000/0000-00"></div>
+        <div class="campo"><label>Representante Legal</label><input type="text" id="mRepresentanteLegal" placeholder="Nome completo"></div>
+        <div class="campo"><label>CPF do Representante</label><input type="text" id="mCpfRepresentante" inputmode="numeric" placeholder="000.000.000-00"></div>
+      </div>
       <div class="row-4">
         <div class="campo">
           <label>Protocolo Interno</label>

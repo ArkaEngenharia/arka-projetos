@@ -39,7 +39,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   }
 
   function normalizarPastaDrive(valor) {
-    const pasta = String(valor || '').trim();
+    const pasta = valorSeguro(valor);
     if (!pasta) return '';
 
     try {
@@ -57,8 +57,73 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     }
   }
 
+  function valorSeguro(valor) {
+    if (valor === null || valor === undefined) return '';
+    const texto = String(valor).trim();
+    return texto.toLowerCase() === 'undefined' || texto.toLowerCase() === 'null' ? '' : texto;
+  }
+
   function normalizarIdentificador(valor) {
-    return String(valor || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+    return valorSeguro(valor).normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function sanitizarProjeto(projeto) {
+    const limpo = {};
+    Object.entries(projeto && typeof projeto === 'object' ? projeto : {}).forEach(([chave, valor]) => {
+      limpo[chave] = typeof valor === 'string' ? valorSeguro(valor) : valor;
+    });
+    limpo.cliente = valorSeguro(limpo.contratante || limpo.cliente);
+    limpo.contratante = valorSeguro(limpo.contratante || limpo.cliente);
+    limpo.tipoEmpreendimento = valorSeguro(limpo.tipoEmpreendimento || limpo.empreendimento);
+    limpo.empreendimento = limpo.tipoEmpreendimento;
+    limpo.contatoResponsavel = valorSeguro(limpo.contatoResponsavel || limpo.responsavel);
+    limpo.responsavel = limpo.contatoResponsavel;
+    limpo.tituloCard = valorSeguro(limpo.tituloCard || limpo.titulo);
+    limpo.titulo = limpo.tituloCard;
+    limpo.disciplinas = valorSeguro(limpo.disciplinas || limpo.escopo);
+    limpo.escopo = limpo.disciplinas;
+    const tipoPessoa = valorSeguro(limpo.tipoPessoa).toUpperCase();
+    limpo.tipoPessoa = tipoPessoa === 'PJ' || tipoPessoa === 'PF' ? tipoPessoa : '';
+    limpo.historico = Array.isArray(limpo.historico) ? limpo.historico.map(item => sanitizarProjeto(item)) : [];
+    return limpo;
+  }
+
+  const CAMPOS_FORMULARIO_NOVOS = [
+    'tipoPessoa', 'contratante', 'cpf', 'razaoSocial', 'cnpj', 'representanteLegal',
+    'cpfRepresentante', 'tipoEmpreendimento', 'contatoResponsavel', 'parceiro',
+    'resumo', 'tituloCard', 'disciplinas', 'docContrato', 'docProcuracao', 'updatedAt'
+  ];
+
+  function mesclarRespostaComCache(listaServidor) {
+    const cache = lerCache();
+    const locais = Array.isArray(cache && cache.projetos) ? cache.projetos.map(sanitizarProjeto) : [];
+    const porChave = new Map();
+    locais.forEach(local => [
+      local.id ? 'id:' + local.id : '',
+      normalizarPastaDrive(local.pastaDrive),
+      local.protocoloInterno ? 'protocolo:' + normalizarIdentificador(local.protocoloInterno) : ''
+    ].filter(Boolean).forEach(chave => porChave.set(chave, local)));
+
+    return lista.map(item => {
+      const servidor = sanitizarProjeto(item);
+      const chaves = [
+        servidor.id ? 'id:' + servidor.id : '',
+        normalizarPastaDrive(servidor.pastaDrive),
+        servidor.protocoloInterno ? 'protocolo:' + normalizarIdentificador(servidor.protocoloInterno) : ''
+      ].filter(Boolean);
+      const local = chaves.map(chave => porChave.get(chave)).find(Boolean);
+      if (!local) return servidor;
+      const localMaisNovo = obterDataAtualizacao(local) > obterDataAtualizacao(servidor);
+      CAMPOS_FORMULARIO_NOVOS.forEach(campo => {
+        const localTemCampo = Object.prototype.hasOwnProperty.call(local, campo) && local[campo] !== null && local[campo] !== undefined;
+        if (localTemCampo && (localMaisNovo || !valorSeguro(servidor[campo]))) servidor[campo] = local[campo];
+      });
+      servidor.historico = [
+        ...(Array.isArray(servidor.historico) ? servidor.historico : []),
+        ...(Array.isArray(local.historico) ? local.historico : [])
+      ];
+      return sanitizarProjeto(servidor);
+    });
   }
 
   function obterDataAtualizacao(projeto) {
@@ -83,7 +148,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   }
 
   function deduplicarProjetos(lista) {
-    const itens = Array.isArray(lista) ? lista.filter(p => p && typeof p === 'object' && !Array.isArray(p)) : [];
+    const itens = Array.isArray(lista) ? lista.filter(p => p && typeof p === 'object' && !Array.isArray(p)).map(sanitizarProjeto) : [];
     const pais = itens.map((_, indice) => indice);
     const encontrar = indice => pais[indice] === indice ? indice : (pais[indice] = encontrar(pais[indice]));
     const unir = (a, b) => {
@@ -184,7 +249,36 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   }
 
   function escaparHtml(valor) {
-    return String(valor || '').replace(/[&<>"']/g, caractere => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[caractere]));
+    return valorSeguro(valor).replace(/[&<>"']/g, caractere => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[caractere]));
+  }
+
+  function atualizarCamposPessoa(prefixo) {
+    const tipoPessoa = document.getElementById(prefixo + 'TipoPessoa').value;
+    document.getElementById(prefixo + 'CamposPF').style.display = tipoPessoa === 'PF' ? 'grid' : 'none';
+    document.getElementById(prefixo + 'CamposPJ').style.display = tipoPessoa === 'PJ' ? 'grid' : 'none';
+  }
+
+  function preencherCamposPessoa(prefixo, projeto) {
+    const tipoPessoa = valorSeguro(projeto && projeto.tipoPessoa).toUpperCase() === 'PJ' ? 'PJ' : 'PF';
+    document.getElementById(prefixo + 'TipoPessoa').value = tipoPessoa;
+    document.getElementById(prefixo + 'CpfPF').value = valorSeguro(projeto && projeto.cpf);
+    document.getElementById(prefixo + 'RazaoSocial').value = valorSeguro(projeto && projeto.razaoSocial);
+    document.getElementById(prefixo + 'Cnpj').value = valorSeguro(projeto && projeto.cnpj);
+    document.getElementById(prefixo + 'RepresentanteLegal').value = valorSeguro(projeto && projeto.representanteLegal);
+    document.getElementById(prefixo + 'CpfRepresentante').value = valorSeguro(projeto && projeto.cpfRepresentante);
+    atualizarCamposPessoa(prefixo);
+  }
+
+  function lerCamposPessoa(prefixo) {
+    const tipoPessoa = document.getElementById(prefixo + 'TipoPessoa').value;
+    return {
+      tipoPessoa,
+      cpf: document.getElementById(prefixo + 'CpfPF').value.trim(),
+      razaoSocial: document.getElementById(prefixo + 'RazaoSocial').value.trim(),
+      cnpj: document.getElementById(prefixo + 'Cnpj').value.trim(),
+      representanteLegal: document.getElementById(prefixo + 'RepresentanteLegal').value.trim(),
+      cpfRepresentante: document.getElementById(prefixo + 'CpfRepresentante').value.trim()
+    };
   }
 
   function popularEscopos(prefixo, valorAtual) {
@@ -314,19 +408,20 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   }
 
   function gerarTituloProjeto(projeto) {
-    const partes = [String(projeto.protocoloInterno || '').trim(), String(projeto.empreendimento || '').trim().toUpperCase()].filter(Boolean);
+    const partes = [valorSeguro(projeto.protocoloInterno), valorSeguro(projeto.tipoEmpreendimento || projeto.empreendimento).toUpperCase()].filter(Boolean);
     const identificacao = partes.join(' ');
-    const responsavel = String(projeto.responsavel || '').trim();
-    return [identificacao, responsavel].filter(Boolean).join(identificacao && responsavel ? ' - ' : '') || String(projeto.cliente || projeto.codigoPasta || '').trim();
+    const responsavel = valorSeguro(projeto.contatoResponsavel || projeto.responsavel || projeto.contratante || projeto.cliente);
+    return [identificacao, responsavel].filter(Boolean).join(identificacao && responsavel ? ' - ' : '') || valorSeguro(projeto.codigoPasta);
+
   }
 
   function atualizarTituloAutomatico(prefixo) {
     if (prefixo !== 'm' || tituloManualAlterado) return;
     document.getElementById('mTitulo').value = gerarTituloProjeto({
       protocoloInterno: document.getElementById('mProtInterno').value,
-      empreendimento: lerEmpreendimento('m'),
-      responsavel: document.getElementById('mResponsavel').value,
-      cliente: document.getElementById('mCliente').value,
+      tipoEmpreendimento: lerEmpreendimento('m'),
+      contatoResponsavel: document.getElementById('mResponsavel').value,
+      contratante: document.getElementById('mCliente').value,
       codigoPasta: document.getElementById('mCodigoPasta').value
     });
   }
@@ -464,7 +559,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     if (data && data.proximoProtocoloInterno) {
       proximoProtInternoServidor = data.proximoProtocoloInterno;
     }
-    projetosGlobais = deduplicarProjetos(lista.filter(p => p && !isBombeirosItem(p)));
+    projetosGlobais = deduplicarProjetos(mesclarRespostaComCache(lista.filter(p => p && !isBombeirosItem(p))));
     salvarCache();
     document.getElementById('pinScreen').style.display = 'none';
     document.getElementById('appContent').style.display = 'block';
@@ -649,15 +744,15 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       const protoRef = p.protocolo || p.protocoloInterno || '';
       const protoEscapado = String(protoRef).replace(/'/g, "\\'");
       const chipProto = protoRef
-        ? `<span class="chip-proto" onclick="event.stopPropagation(); copiarTexto('${protoEscapado}')" title="Toque para copiar">${protoRef}</span>`
+        ? `<span class="chip-proto" onclick="event.stopPropagation(); copiarTexto('${protoEscapado}')" title="Toque para copiar">${escaparHtml(protoRef)}</span>`
         : `<span class="chip-meta">Sem protocolo</span>`;
 
       const urgente = p.status !== 'Aprovado / Concluído' && prazoProximoOuVencido(p.prazo);
       const prazoHtml = p.prazo
-        ? `<span class="${urgente ? 'chip-prazo-alerta' : 'chip-meta'}">Prazo: ${p.prazo}</span>`
+        ? `<span class="${urgente ? 'chip-prazo-alerta' : 'chip-meta'}">Prazo: ${escaparHtml(p.prazo)}</span>`
         : '';
 
-      const resumoHtml = p.resumo ? `<div class="proj-resumo">${p.resumo}</div>` : '';
+      const resumoHtml = p.resumo ? `<div class="proj-resumo">${escaparHtml(p.resumo)}</div>` : '';
       const subLinha = [
         p.orgao,
         p.protocoloInterno ? 'Int. ' + p.protocoloInterno : '',
@@ -738,10 +833,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       ? arquivos.map(a => `
           <div class="arquivo-card">
             <div class="arquivo-info">
-              <strong>${a.tipoDoc}${a.protocolo ? ' • ' + a.protocolo : ''}</strong>
-              <span>${a.subpasta && a.subpasta !== '-' ? a.subpasta + ' • ' : ''}${a.dataHora}</span>
+              <strong>${escaparHtml(a.tipoDoc)}${a.protocolo ? ' • ' + escaparHtml(a.protocolo) : ''}</strong>
+              <span>${a.subpasta && a.subpasta !== '-' ? escaparHtml(a.subpasta) + ' • ' : ''}${escaparHtml(a.dataHora)}</span>
             </div>
-            <a class="btn-link" href="${a.link}" target="_blank">${icoDoc} Abrir</a>
+            <a class="btn-link" href="${escaparHtml(a.link)}" target="_blank" rel="noopener">${icoDoc} Abrir</a>
           </div>
         `).join('')
       : `<div style="font-size:13px; color:var(--muted);">Nenhum arquivo anexado via app ainda. Use "+ Doc IA" para importar PDFs, consultas de viabilidade, ARTs ou NFs.</div>`;
@@ -749,8 +844,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     const histHtml = hist.length
       ? hist.map(h => `
           <div class="hist-item">
-            <div class="hist-topo">${h.dataHora} • ${h.tipoDoc}${h.subpasta && h.subpasta !== '-' ? ' (' + h.subpasta + ')' : ''}</div>
-            <div class="hist-resumo">${h.resumo || 'Atualizado.'}${h.refFinanceiro ? ' [' + h.refFinanceiro + ']' : ''}</div>
+            <div class="hist-topo">${escaparHtml(h.dataHora)} • ${escaparHtml(h.tipoDoc)}${h.subpasta && h.subpasta !== '-' ? ' (' + escaparHtml(h.subpasta) + ')' : ''}</div>
+            <div class="hist-resumo">${escaparHtml(h.resumo || 'Atualizado.')}${h.refFinanceiro ? ' [' + escaparHtml(h.refFinanceiro) + ']' : ''}</div>
           </div>
         `).join('')
       : `<div style="font-size:13px; color:var(--muted);">Sem movimentações registradas ainda.</div>`;
@@ -810,8 +905,12 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
             <strong>${[p.empreendimento, p.parceiro].filter(Boolean).map(escaparHtml).join(' • ') || '-'}</strong>
           </div>
           <div class="trello-box">
-            <small>Responsável / ART</small>
-            <strong>${[p.responsavel, p.art ? 'ART: ' + p.art : ''].filter(Boolean).map(escaparHtml).join(' • ') || '-'}</strong>
+            <small>Contato / Responsável</small>
+            <strong>${escaparHtml(p.contatoResponsavel || p.responsavel) || '-'}</strong>
+          </div>
+          <div class="trello-box">
+            <small>ART</small>
+            <strong>${escaparHtml(p.art) || '-'}</strong>
           </div>
           <div class="trello-box">
             <small>Contato / Prazo</small>
@@ -819,7 +918,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
           </div>
           <div class="trello-box">
             <small>Endereço Completo</small>
-            <strong>${endResumo ? `<span style="cursor:pointer;" onclick="copiarTexto('${endEscapado}', 'Endereço copiado!')">${endResumo}</span>` : '-'}</strong>
+            <strong>${endResumo ? `<span style="cursor:pointer;" onclick="copiarTexto('${endEscapado}', 'Endereço copiado!')">${escaparHtml(endResumo)}</span>` : '-'}</strong>
           </div>
           <div class="trello-box">
             <small>Lote / Quadra / Inscrição Imobiliária</small>
@@ -838,7 +937,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
       <div class="trello-section">
         <div class="trello-sec-title">Resumo / Última Movimentação</div>
-        <div class="proj-resumo">${p.resumo || 'Nenhuma observação registrada.'}</div>
+        <div class="proj-resumo">${escaparHtml(p.resumo || 'Nenhuma observação registrada.')}</div>
       </div>
 
       <div class="trello-section">
@@ -850,10 +949,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         <div class="docs-modelo">
           <div class="docs-modelo-titulo">Contrato e Procuração</div>
           <div class="docs-modelo-acoes">
-            <select id="docsPessoa-${p.id}" aria-label="Tipo de pessoa para documento">
-              <option value="PF">Pessoa Física (PF)</option>
-              <option value="PJ">Pessoa Jurídica (PJ)</option>
-            </select>
+            <span class="tag-parceiro">${p.tipoPessoa === 'PJ' ? 'Pessoa Jurídica (PJ)' : 'Pessoa Física (PF)'}</span>
             <button type="button" class="btn-link" onclick="gerarDocumentoModeloDocs('${p.id}', 'Contrato')">Gerar Contrato</button>
             <button type="button" class="btn-link" onclick="gerarDocumentoModeloDocs('${p.id}', 'Procuração')">Gerar Procuração</button>
             ${docContrato ? `<a class="btn-link" href="${docContrato}" target="_blank" rel="noopener">${icoDoc} Abrir Contrato</a>` : ''}
@@ -885,7 +981,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     if (gerandoDocumento) return;
     const projeto = projetosGlobais.find(item => item.id === id);
     if (!projeto) return mostrarToast('Projeto não encontrado.');
-    const tipoPessoa = document.getElementById('docsPessoa-' + id).value;
+    const tipoPessoa = projeto.tipoPessoa === 'PJ' ? 'PJ' : 'PF';
     gerandoDocumento = true;
     mostrarToast(`Gerando ${tipoDocumento.toLowerCase()}...`);
     try {
@@ -901,6 +997,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       if (!url) throw new Error('O servidor não retornou o link do documento.');
       const chave = tipoDocumento.toLowerCase().includes('procura') ? 'docProcuracao' : 'docContrato';
       projeto[chave] = url;
+      projeto.updatedAt = new Date().toISOString();
       if (res.historico && Array.isArray(res.historico)) {
         projeto.historico = res.historico;
       } else {
@@ -944,18 +1041,24 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     if (!novoTitulo) return mostrarToast('O título não pode ficar vazio.');
 
     const tituloAnterior = p.titulo;
+    const tituloCardAnterior = p.tituloCard;
+    const atualizadoAnterior = p.updatedAt;
     p.titulo = novoTitulo;
+    p.tituloCard = novoTitulo;
+    p.updatedAt = new Date().toISOString();
     salvarCache();
     renderizar();
     abrirDetalheProjeto(id);
     mostrarToast('Título atualizado!');
 
     try {
-      const res = await postAPI({ acao: 'salvarProjeto', dados: { ...p, titulo: novoTitulo } });
+      const res = await postAPI({ acao: 'salvarProjeto', dados: { ...p, titulo: novoTitulo, tituloCard: novoTitulo } });
       if (!res.ok) throw new Error(res.erro);
       await carregar(true);
     } catch (err) {
       p.titulo = tituloAnterior;
+      p.tituloCard = tituloCardAnterior;
+      p.updatedAt = atualizadoAnterior;
       salvarCache();
       renderizar();
       if (document.getElementById('modalDetalhe').classList.contains('open')) abrirDetalheProjeto(id);
@@ -1014,9 +1117,14 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
     const projMatch = projetosGlobais.find(p => p.id === sel.value);
     atualizarListaParceiros();
-    document.getElementById('iaCliente').value = a.cliente || (projMatch ? projMatch.cliente : '');
-    preencherEmpreendimento('ia', a.empreendimento || (projMatch ? projMatch.empreendimento : ''));
-    document.getElementById('iaResponsavel').value = a.responsavel || (projMatch ? projMatch.responsavel : '');
+    document.getElementById('iaCliente').value = valorSeguro(a.contratante || a.cliente || (projMatch && (projMatch.contratante || projMatch.cliente)));
+    preencherEmpreendimento('ia', valorSeguro(a.tipoEmpreendimento || a.empreendimento || (projMatch && (projMatch.tipoEmpreendimento || projMatch.empreendimento))));
+    document.getElementById('iaResponsavel').value = valorSeguro(a.contatoResponsavel || a.responsavel || (projMatch && (projMatch.contatoResponsavel || projMatch.responsavel)));
+    const dadosPessoaIA = { ...(projMatch || {}) };
+    ['tipoPessoa', 'cpf', 'razaoSocial', 'cnpj', 'representanteLegal', 'cpfRepresentante'].forEach(campo => {
+      if (valorSeguro(a[campo])) dadosPessoaIA[campo] = a[campo];
+    });
+    preencherCamposPessoa('ia', dadosPessoaIA);
     document.getElementById('iaParceiro').value = a.parceiro || (projMatch ? projMatch.parceiro : '');
     document.getElementById('iaContato').value = a.contato || (projMatch ? projMatch.contato : '');
     document.getElementById('iaProtInterno').value = a.protocoloInterno || (projMatch ? projMatch.protocoloInterno : calcularProximoProtocoloLocal());
@@ -1058,9 +1166,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     const id = document.getElementById('iaProjetoSelect').value;
     const p = projetosGlobais.find(x => x.id === id);
     if (p) {
-      document.getElementById('iaCliente').value = p.cliente || '';
-      preencherEmpreendimento('ia', p.empreendimento || '');
-      document.getElementById('iaResponsavel').value = p.responsavel || '';
+      document.getElementById('iaCliente').value = valorSeguro(p.contratante || p.cliente);
+      preencherEmpreendimento('ia', valorSeguro(p.tipoEmpreendimento || p.empreendimento));
+      document.getElementById('iaResponsavel').value = valorSeguro(p.contatoResponsavel || p.responsavel);
+      preencherCamposPessoa('ia', p);
       document.getElementById('iaParceiro').value = p.parceiro || '';
       if (p.contato) document.getElementById('iaContato').value = p.contato;
       if (p.protocoloInterno) document.getElementById('iaProtInterno').value = p.protocoloInterno;
@@ -1084,9 +1193,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       frente: 'Projeto',
       codigoPasta: projExist ? projExist.codigoPasta : '',
       cliente: document.getElementById('iaCliente').value.trim(),
+      contratante: document.getElementById('iaCliente').value.trim(),
+      ...lerCamposPessoa('ia'),
       empreendimento: lerEmpreendimento('ia'),
+      tipoEmpreendimento: lerEmpreendimento('ia'),
       parceiro: document.getElementById('iaParceiro').value.trim(),
       responsavel: document.getElementById('iaResponsavel').value.trim(),
+      contatoResponsavel: document.getElementById('iaResponsavel').value.trim(),
       contato: document.getElementById('iaContato').value.trim(),
       protocoloInterno: document.getElementById('iaProtInterno').value.trim(),
       protocolo: document.getElementById('iaProtocolo').value.trim(),
@@ -1094,6 +1207,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       status: document.getElementById('iaStatus').value,
       orgao: document.getElementById('iaOrgao').value,
       escopo: lerEscopoForm('ia'),
+      disciplinas: lerEscopoForm('ia'),
+      updatedAt: new Date().toISOString(),
       prazo: document.getElementById('iaPrazo').value.trim(),
       endereco: document.getElementById('iaEndereco').value.trim(),
       numero: document.getElementById('iaNumero').value.trim(),
@@ -1113,6 +1228,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       ...arquivoPendenteIA
     };
     dados.titulo = gerarTituloProjeto(dados);
+    dados.tituloCard = dados.titulo;
 
     try {
       const res = await postAPI({ acao: 'confirmarImportacaoIA', dados });
@@ -1144,11 +1260,12 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     }
 
     tituloManualAlterado = !!p;
-    document.getElementById('mPastaDrive').value = p ? p.pastaDrive : '';
-    document.getElementById('mCliente').value = p ? p.cliente : '';
-    preencherEmpreendimento('m', p ? (p.empreendimento || '') : '');
-    document.getElementById('mResponsavel').value = p ? p.responsavel : '';
-    document.getElementById('mParceiro').value = p ? (p.parceiro || '') : '';
+    document.getElementById('mPastaDrive').value = valorSeguro(p && p.pastaDrive);
+    document.getElementById('mCliente').value = valorSeguro(p && (p.contratante || p.cliente));
+    preencherEmpreendimento('m', valorSeguro(p && (p.tipoEmpreendimento || p.empreendimento)));
+    document.getElementById('mResponsavel').value = valorSeguro(p && (p.contatoResponsavel || p.responsavel));
+    document.getElementById('mParceiro').value = valorSeguro(p && p.parceiro);
+    preencherCamposPessoa('m', p || {});
     document.getElementById('mContato').value = p ? p.contato : '';
     atualizarLinkWhatsModal();
 
@@ -1202,14 +1319,24 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         pastaDrive: document.getElementById('mPastaDrive').value.trim(),
         titulo: document.getElementById('mTitulo').value.trim() || gerarTituloProjeto({
           protocoloInterno: document.getElementById('mProtInterno').value.trim(),
-          empreendimento: lerEmpreendimento('m'),
-          responsavel: document.getElementById('mResponsavel').value.trim(),
-          cliente
+          tipoEmpreendimento: lerEmpreendimento('m'),
+          contatoResponsavel: document.getElementById('mResponsavel').value.trim(),
+          contratante: cliente
         }),
-        cliente: cliente,
+        tituloCard: document.getElementById('mTitulo').value.trim() || gerarTituloProjeto({
+          protocoloInterno: document.getElementById('mProtInterno').value.trim(),
+          tipoEmpreendimento: lerEmpreendimento('m'),
+          contatoResponsavel: document.getElementById('mResponsavel').value.trim(),
+          contratante: cliente
+        }),
+        cliente,
+        contratante: cliente,
+        ...lerCamposPessoa('m'),
         empreendimento: lerEmpreendimento('m'),
+        tipoEmpreendimento: lerEmpreendimento('m'),
         parceiro: document.getElementById('mParceiro').value.trim(),
         responsavel: document.getElementById('mResponsavel').value.trim(),
+        contatoResponsavel: document.getElementById('mResponsavel').value.trim(),
         contato: document.getElementById('mContato').value.trim(),
         protocoloInterno: document.getElementById('mProtInterno').value.trim(),
         protocolo: document.getElementById('mProtocolo').value.trim(),
@@ -1217,6 +1344,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         status: document.getElementById('mStatus').value,
         orgao: document.getElementById('mOrgao').value,
         escopo: lerEscopoForm('m'),
+        disciplinas: lerEscopoForm('m'),
+        updatedAt: new Date().toISOString(),
         prazo: document.getElementById('mPrazo').value.trim(),
         endereco: document.getElementById('mEndereco').value.trim(),
         numero: document.getElementById('mNumero').value.trim(),

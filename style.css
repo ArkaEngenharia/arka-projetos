@@ -555,7 +555,8 @@
     .escopo-trigger { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--navy); text-align: left; font-size: 13px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .escopo-dropdown { display: none; position: absolute; z-index: 20; top: calc(100% - 7px); left: 0; right: 0; max-height: 300px; overflow-y: auto; padding: 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 22px rgba(14,25,39,.14); }
     .escopo-dropdown.open { display: block; }
-    .escopo-opcao, .escopo-outro-check { display: flex; align-items: flex-start; gap: 8px; padding: 7px 4px; color: var(--navy); font-size: 12px; line-height: 1.35; cursor: pointer; }
+    .escopo-opcao, .escopo-outro-check { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 4px; color: var(--navy); font-size: 12px; line-height: 1.35; cursor: pointer; }
+    .escopo-opcao span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     .escopo-dropdown input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 auto; margin: 0; accent-color: var(--orange); }
     .escopo-outro-wrap { margin-top: 5px; }
     @media (max-width: 760px) {
