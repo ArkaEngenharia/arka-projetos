@@ -104,7 +104,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       local.protocoloInterno ? 'protocolo:' + normalizarIdentificador(local.protocoloInterno) : ''
     ].filter(Boolean).forEach(chave => porChave.set(chave, local)));
 
-    return lista.map(item => {
+    const projetosServidor = Array.isArray(listaServidor) ? listaServidor : [];
+    return projetosServidor.map(item => {
       const servidor = sanitizarProjeto(item);
       const chaves = [
         servidor.id ? 'id:' + servidor.id : '',
