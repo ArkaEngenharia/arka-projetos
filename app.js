@@ -613,7 +613,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       salvarSessaoPin(pinAtual);
       exibirAppAposPin(data);
     } catch (err) {
-      document.getElementById('pinErro').textContent = 'Erro de conexão com o servidor.';
+      console.error('Falha ao validar PIN ou processar resposta do servidor:', err);
+      document.getElementById('pinErro').textContent = 'Falha ao carregar: ' + valorSeguro(err && err.message || err);
     } finally {
       btn.disabled = false;
       btn.textContent = 'Entrar';
