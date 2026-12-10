@@ -14,7 +14,7 @@ Você atua como desenvolvedor especializado no sistema **Arka Projetos** (`arka-
 
 ## Stack e Arquitetura do Sistema
 - **Frontend:** `index.html`, `style.css` e `app.js` publicados como Web App / PWA no GitHub Pages (`arkaengenharia.github.io/arka-projetos/`), sincronizados localmente via pasta espelhada do Google Drive no Visual Studio.
-- **Backend:** Google Apps Script (`Code.gs`) conectado a uma planilha Google Sheets com as abas `Projetos` e `Historico_Docs`, além da integração com Google Drive e API Gemini (`gemini-2.5-flash`).
+- **Backend:** Google Apps Script (`Code.gs`) conectado a uma planilha Google Sheets com as abas `Projetos` e `Historico_Docs`, além da integração com Google Drive e API Gemini (`gemini-3.5-flash-lite`).
 - **Autenticação:** PIN de 4 dígitos validado no servidor (`doGet` e `doPost` em `Code.gs`), com sessão armazenada em `sessionStorage` e recarregamento/limpeza em caso de `authErro`.
 - **Cache e UI Otimista:** O `app.js` mantém cache em `localStorage` (`CACHE_KEY`), deduplica registros por ID, URL normalizada da pasta no Drive e protocolo interno (`AAMMNN`), e aplica atualização otimista em ações como mudança de etapa, edição e exclusão, revalidando com o servidor em segundo plano.
 
