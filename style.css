@@ -228,6 +228,23 @@
       gap: 10px;
     }
     .proj-titulo { font-size: 16px; font-weight: 800; color: var(--navy); line-height: 1.25; }
+    .ico-sync { width: 14px; height: 14px; vertical-align: -2px; margin-left: 6px; flex-shrink: 0; }
+    .ico-sync.ok { color: #F38909; }
+    .ico-sync.off { color: #94A3B8; }
+    .btn-sync-projeto {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-left: 5px;
+      padding: 2px;
+      border: 0;
+      background: transparent;
+      color: #64748B;
+      vertical-align: -2px;
+      cursor: pointer;
+    }
+    .btn-sync-projeto:hover { color: #F38909; }
+    .btn-sync-projeto svg { width: 14px; height: 14px; }
     .proj-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
 
     .status-select {
