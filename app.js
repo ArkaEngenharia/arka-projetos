@@ -418,10 +418,12 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   }
 
   function gerarTituloProjeto(projeto) {
-    const partes = [valorSeguro(projeto.protocoloInterno), valorSeguro(projeto.tipoEmpreendimento || projeto.empreendimento).toUpperCase()].filter(Boolean);
+    const limparProtocoloInicial = valor => valorSeguro(valor).replace(/^\d{6}\s*-?\s*/i, '').trim();
+    const empreendimento = limparProtocoloInicial(projeto.tipoEmpreendimento || projeto.empreendimento).toUpperCase();
+    const partes = [valorSeguro(projeto.protocoloInterno), empreendimento].filter(Boolean);
     const identificacao = partes.join(' ');
-    const responsavel = valorSeguro(projeto.contatoResponsavel || projeto.responsavel || projeto.contratante || projeto.cliente);
-    return [identificacao, responsavel].filter(Boolean).join(identificacao && responsavel ? ' - ' : '') || valorSeguro(projeto.codigoPasta);
+    const responsavel = limparProtocoloInicial(projeto.contatoResponsavel || projeto.responsavel || projeto.contratante || projeto.cliente);
+    return [identificacao, responsavel].filter(Boolean).join(identificacao && responsavel ? ' - ' : '') || limparProtocoloInicial(projeto.codigoPasta);
 
   }
 
@@ -768,12 +770,14 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         : '';
 
       const resumoHtml = p.resumo ? `<div class="proj-resumo">${escaparHtml(p.resumo)}</div>` : '';
+      const empreendimentoLimpo = valorSeguro(p.empreendimento).replace(/^\d{6}\s*-?\s*/i, '').trim();
+      const codigoPastaLimpo = valorSeguro(p.codigoPasta).replace(/^\d{6}\s*-?\s*/i, '').trim();
       const subLinha = [
         p.orgao,
         p.protocoloInterno ? 'Int. ' + p.protocoloInterno : '',
-        p.empreendimento,
+        empreendimentoLimpo,
         p.escopo,
-        p.codigoPasta
+        codigoPastaLimpo
       ].filter(Boolean).join(' • ');
 
       const btnPasta = p.pastaDrive
@@ -1478,7 +1482,17 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       const res = await postAPI({ acao: 'sincronizarPastasDrive' });
       if (!res.ok) throw new Error(res.erro);
       await carregar(true);
-      mostrarToast(res.adicionados > 0 ? `${res.adicionados} pasta(s) importada(s)!` : 'Todos os projetos já estão sincronizados!');
+      const pastasImportadas = Number(res.adicionados) || 0;
+      const documentosLidos = Number(res.documentosLidos) || 0;
+      const errosIA = Array.isArray(res.erros) ? res.erros.length : 0;
+      if (pastasImportadas || documentosLidos) {
+        const resumo = `${pastasImportadas} pasta(s) importada(s), ${documentosLidos} documento(s) lido(s) pela IA.`;
+        mostrarToast(errosIA ? `${resumo} ${errosIA} arquivo(s) com erro.` : resumo);
+      } else if (errosIA) {
+        mostrarToast(`Sincronização concluída com ${errosIA} erro(s) na leitura de documentos.`);
+      } else {
+        mostrarToast('Todos os projetos já estão sincronizados!');
+      }
     } catch (err) {
       mostrarToast('Erro: ' + err.message);
     }
