@@ -779,9 +779,9 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         ? (p.atualizadoEm ? 'Sincronizado • ' + p.atualizadoEm : 'Sincronizado')
         : 'Apenas local / Sem pasta no Drive';
       const iconeSync = p.pastaDrive
-        ? `<svg class="ico-sync ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" title="${escaparHtml(tituloSync)}" aria-label="${escaparHtml(tituloSync)}"><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h14a3 3 0 0 0 1-.8Z"/></svg>`
-        : `<svg class="ico-sync off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" title="${escaparHtml(tituloSync)}" aria-label="${escaparHtml(tituloSync)}"><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h10"/><path d="m16 16 5 5m0-5-5 5"/></svg>`;
-      const botaoSyncProjeto = `<button class="btn-sync-projeto" type="button" title="Sincronizar este projeto" aria-label="Sincronizar este projeto" onclick="event.stopPropagation(); sincronizarProjetoEspecifico('${escaparHtml(p.id)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>`;
+        ? `<svg class="ico-sync ok" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" title="${escaparHtml(tituloSync)}" aria-label="${escaparHtml(tituloSync)}"><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h14a3 3 0 0 0 1-.8Z"/></svg>`
+        : `<svg class="ico-sync off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" title="${escaparHtml(tituloSync)}" aria-label="${escaparHtml(tituloSync)}"><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h10"/><path d="m16 16 5 5m0-5-5 5"/></svg>`;
+      const botaoSyncProjeto = `<button class="btn-sync-projeto" type="button" title="Sincronizar este projeto" aria-label="Sincronizar este projeto" onclick="event.stopPropagation(); sincronizarProjetoEspecifico('${escaparHtml(p.id)}', this)"><svg class="ico-sync-btn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>`;
       const empreendimentoLimpo = valorSeguro(p.empreendimento).replace(/^\d{6}\s*-?\s*/i, '').trim();
       const codigoPastaLimpo = valorSeguro(p.codigoPasta).replace(/^\d{6}\s*-?\s*/i, '').trim();
       const subLinha = [
@@ -909,6 +909,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
             ${optionsStatus}
           </select>
           ${p.pastaDrive ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank">${icoFolder} Pasta Drive</a>` : ''}
+          <button class="btn-link" onclick="event.stopPropagation(); sincronizarProjetoEspecifico('${p.id}', this)"><svg class="ico-sync-btn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg>Sincronizar Pasta</button>
           <button class="btn-link ia-btn" onclick="iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
           <button class="btn-link" onclick="copiarResumoWhatsApp('${p.id}')">Copiar WhatsApp</button>
           ${whatsUrl ? `<a class="btn-link whats-btn" href="${whatsUrl}" target="_blank">Chamar no Whats</a>` : ''}
@@ -1491,11 +1492,28 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     }
   }
 
-  async function sincronizarProjetoEspecifico(id) {
+  function setSincronizandoUI(ativo, botaoAlvo = null) {
+    const botaoPrincipal = document.getElementById('btnSincronizarDrive');
+    const botao = botaoAlvo || botaoPrincipal;
+    if (!botao) return;
+
+    botao.disabled = ativo;
+    const icone = botao.querySelector('.ico-sync-btn, .btn-sync-projeto svg');
+    if (icone) icone.classList.toggle('girando', ativo);
+    if (botao === botaoPrincipal) {
+      const textoBotao = Array.from(botao.childNodes).find(no => no.nodeType === Node.TEXT_NODE);
+      if (textoBotao) textoBotao.nodeValue = ativo ? ' Sincronizando...' : ' Sincronizar Drive';
+    }
+  }
+
+  async function sincronizarProjetoEspecifico(id, btnEl = null) {
+    const modalAberto = detalheProjetoIdAtual === id && document.getElementById('modalDetalhe').classList.contains('open');
+    setSincronizandoUI(true, btnEl);
     try {
       const res = await postAPI({ acao: 'sincronizarPastasDrive', projetoId: id });
       if (!res || !res.ok) throw new Error((res && res.erro) || 'Falha ao sincronizar este projeto.');
       await carregar(true);
+      if (modalAberto) abrirDetalheProjeto(id);
       const documentosLidos = Number(res.documentosLidos) || 0;
       const erros = Array.isArray(res.erros) ? res.erros.length : 0;
       if (documentosLidos) {
@@ -1507,10 +1525,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       }
     } catch (err) {
       mostrarToast('Erro ao sincronizar projeto: ' + err.message);
+    } finally {
+      setSincronizandoUI(false, btnEl);
     }
   }
 
   async function sincronizarDrive() {
+    setSincronizandoUI(true);
     mostrarToast('Sincronizando pastas de Projetos...');
     try {
       const res = await postAPI({ acao: 'sincronizarPastasDrive' });
@@ -1529,6 +1550,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       }
     } catch (err) {
       mostrarToast('Erro: ' + err.message);
+    } finally {
+      setSincronizandoUI(false);
     }
   }
 

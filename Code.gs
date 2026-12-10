@@ -740,10 +740,11 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 	const raiz = DriveApp.getFolderById(PASTA_RAIZ_ID);
 	const sheet = getSheet_(ABA_PROJETOS);
 	const historico = getSheet_(ABA_HISTORICO);
-	const projetosAtivos = getDadosCompletos_().projetos.filter(p =>
-	  texto_(p.status) !== 'Aprovado / Concluído' && (!idAlvo || texto_(p.id) === idAlvo)
-	);
-	if (idAlvo && !projetosAtivos.length) throw new Error('Projeto não encontrado ou já concluído.');
+	const todosProjetos = getDadosCompletos_().projetos;
+	const projetosAtivos = idAlvo
+	  ? todosProjetos.filter(p => p.id === idAlvo)
+	  : todosProjetos.filter(p => texto_(p.status) !== 'Aprovado / Concluído');
+	if (idAlvo && !projetosAtivos.length) throw new Error('Projeto não encontrado.');
 	const arquivosRegistrados = {};
 	const lastHistoryRow = historico.getLastRow();
 	if (lastHistoryRow >= 2) {
@@ -767,19 +768,22 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 		pastasProjeto.push(DriveApp.getFolderById(pastaId));
 	  } else {
 		const pastasRaiz = raiz.getFolders();
+		const nomesProjeto = [projetoAlvo.codigoPasta, projetoAlvo.tituloCard, projetoAlvo.titulo, projetoAlvo.tipoEmpreendimento]
+		  .map(nome => normalizarTextoBusca_(limparPrefixoCronologico_(texto_(nome))))
+		  .filter(Boolean);
 		while (pastasRaiz.hasNext()) {
 		  const pasta = pastasRaiz.next();
 		  const nomePasta = texto_(pasta.getName());
 		  const nomeNormalizado = normalizarTextoBusca_(limparPrefixoCronologico_(nomePasta));
-		  const nomeProjeto = normalizarTextoBusca_(limparPrefixoCronologico_(projetoAlvo.codigoPasta));
 		  const protocoloPasta = extrairProtocoloInterno_(nomePasta);
-		  if ((nomeProjeto && nomeNormalizado === nomeProjeto) ||
+		  if (nomesProjeto.indexOf(nomeNormalizado) >= 0 ||
 			(protocoloPasta && protocoloPasta === texto_(projetoAlvo.protocoloInterno))) {
 			pastasProjeto.push(pasta);
 			break;
 		  }
 		}
 	  }
+	  if (!pastasProjeto.length) throw new Error('Pasta do projeto não encontrada no Google Drive.');
 	} else {
 	  const pastasRaiz = raiz.getFolders();
 	  while (pastasRaiz.hasNext()) pastasProjeto.push(pastasRaiz.next());
@@ -791,7 +795,7 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 	  const urlPasta = folder.getUrl();
 	  const protocoloPasta = extrairProtocoloInterno_(nomePasta);
 	  const nomeNormalizado = normalizarTextoBusca_(limparPrefixoCronologico_(nomePasta));
-	  const projeto = projetosAtivos.find(p =>
+	  const projeto = idAlvo ? projetosAtivos[0] : projetosAtivos.find(p =>
 		(normalizarUrlPasta_(p.pastaDrive) && normalizarUrlPasta_(p.pastaDrive) === normalizarUrlPasta_(urlPasta)) ||
 		(nomeNormalizado && nomeNormalizado === normalizarTextoBusca_(limparPrefixoCronologico_(p.codigoPasta))) ||
 		(protocoloPasta && texto_(p.protocoloInterno) === protocoloPasta)
