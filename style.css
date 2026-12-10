@@ -228,7 +228,8 @@
       gap: 10px;
     }
     .proj-titulo { font-size: 16px; font-weight: 800; color: var(--navy); line-height: 1.25; }
-    .ico-sync { width: 14px; height: 14px; min-width: 14px; max-width: 14px; display: inline-block; vertical-align: -2px; margin-left: 6px; flex-shrink: 0; }
+    .sync-wrap { display: inline-flex; align-items: center; vertical-align: -2px; margin-left: 6px; cursor: help; }
+    .ico-sync { width: 14px; height: 14px; min-width: 14px; max-width: 14px; display: inline-block; vertical-align: -2px; flex-shrink: 0; }
     .ico-sync.ok { color: #F38909; }
     .ico-sync.off { color: #94A3B8; }
     .btn-sync-projeto {
@@ -430,6 +431,7 @@
     }
     .hist-topo { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 3px; }
     .hist-resumo { color: var(--navy); line-height: 1.35; }
+    .btn-expandir-hist { margin-top: 2px; padding: 6px 11px; font-size: 11px; }
     .docs-modelo { padding: 11px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
     .docs-modelo-titulo { margin-bottom: 8px; color: var(--navy); font-size: 13px; font-weight: 800; }
     .docs-modelo-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }

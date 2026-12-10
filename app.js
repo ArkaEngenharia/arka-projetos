@@ -140,6 +140,18 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     return 0;
   }
 
+  function formatarDataSync(projeto) {
+    const valor = projeto.atualizadoEm || projeto.updatedAt || projeto.dataAtualizacao || projeto.ultimaAtualizacao;
+    if (!valor) return '';
+    const texto = String(valor).trim();
+    if (/^\d{2}\/\d{2}\/\d{4}(?:\s+.*)?$/.test(texto)) return texto;
+    const data = new Date(valor);
+    if (isNaN(data.getTime())) return '';
+    return data.toLocaleString('pt-BR', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+  }
+
   function pontuarCompletudeProjeto(projeto) {
     return Object.entries(projeto).reduce((total, [chave, valor]) => {
       if (chave === 'historico' || valor === null || valor === undefined || valor === '') return total;
@@ -775,12 +787,14 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         : '';
 
       const resumoHtml = p.resumo ? `<div class="proj-resumo">${escaparHtml(p.resumo)}</div>` : '';
+      const dataSync = formatarDataSync(p);
       const tituloSync = p.pastaDrive
-        ? (p.atualizadoEm ? 'Sincronizado • ' + p.atualizadoEm : 'Sincronizado')
+        ? (dataSync ? 'Sincronizado • ' + dataSync : 'Sincronizado')
         : 'Apenas local / Sem pasta no Drive';
+      const tituloSyncEscapado = escaparHtml(tituloSync);
       const iconeSync = p.pastaDrive
-        ? `<svg class="ico-sync ok" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" title="${escaparHtml(tituloSync)}" aria-label="${escaparHtml(tituloSync)}"><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h14a3 3 0 0 0 1-.8Z"/></svg>`
-        : `<svg class="ico-sync off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" title="${escaparHtml(tituloSync)}" aria-label="${escaparHtml(tituloSync)}"><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h10"/><path d="m16 16 5 5m0-5-5 5"/></svg>`;
+        ? `<span class="sync-wrap" title="${tituloSyncEscapado}" aria-label="${tituloSyncEscapado}"><svg class="ico-sync ok" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${tituloSyncEscapado}</title><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h14a3 3 0 0 0 1-.8Z"/></svg></span>`
+        : `<span class="sync-wrap" title="${tituloSyncEscapado}" aria-label="${tituloSyncEscapado}"><svg class="ico-sync off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${tituloSyncEscapado}</title><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h10"/><path d="m16 16 5 5m0-5-5 5"/></svg></span>`;
       const botaoSyncProjeto = `<button class="btn-sync-projeto" type="button" title="Sincronizar este projeto" aria-label="Sincronizar este projeto" onclick="event.stopPropagation(); sincronizarProjetoEspecifico('${escaparHtml(p.id)}', this)"><svg class="ico-sync-btn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>`;
       const empreendimentoLimpo = valorSeguro(p.empreendimento).replace(/^\d{6}\s*-?\s*/i, '').trim();
       const codigoPastaLimpo = valorSeguro(p.codigoPasta).replace(/^\d{6}\s*-?\s*/i, '').trim();
@@ -833,8 +847,20 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     }).join('');
   }
 
+ function alternarHistoricoCompleto(total) {
+   const extra = document.getElementById('histExtraContainer');
+   const botao = document.getElementById('btnToggleHist');
+   if (!extra || !botao) return;
+
+   const expandido = extra.style.display !== 'none';
+   extra.style.display = expandido ? 'none' : 'block';
+   botao.textContent = expandido
+     ? `Ver todo o histórico (${total})`
+     : 'Recolher histórico';
+ }
+
  function abrirDetalheProjeto(id) {
-    const p = projetosGlobais.find(x => x.id === id);
+   const p = projetosGlobais.find(x => x.id === id);
     if (!p) return;
     detalheProjetoIdAtual = id;
     const vis = classeVisualStatus(p.status);
@@ -872,13 +898,18 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         `).join('')
       : `<div style="font-size:13px; color:var(--muted);">Nenhum arquivo anexado via app ainda. Use "+ Doc IA" para importar PDFs, consultas de viabilidade, ARTs ou NFs.</div>`;
 
+    const renderizarItemHistorico = h => `
+      <div class="hist-item">
+        <div class="hist-topo">${escaparHtml(h.dataHora)} • ${escaparHtml(h.tipoDoc)}${h.subpasta && h.subpasta !== '-' ? ' (' + escaparHtml(h.subpasta) + ')' : ''}</div>
+        <div class="hist-resumo">${escaparHtml(h.resumo || 'Atualizado.')}${h.refFinanceiro ? ' [' + escaparHtml(h.refFinanceiro) + ']' : ''}</div>
+      </div>
+    `;
     const histHtml = hist.length
-      ? hist.map(h => `
-          <div class="hist-item">
-            <div class="hist-topo">${escaparHtml(h.dataHora)} • ${escaparHtml(h.tipoDoc)}${h.subpasta && h.subpasta !== '-' ? ' (' + escaparHtml(h.subpasta) + ')' : ''}</div>
-            <div class="hist-resumo">${escaparHtml(h.resumo || 'Atualizado.')}${h.refFinanceiro ? ' [' + escaparHtml(h.refFinanceiro) + ']' : ''}</div>
-          </div>
-        `).join('')
+      ? hist.length <= 3
+        ? hist.map(renderizarItemHistorico).join('')
+        : `${hist.slice(0, 3).map(renderizarItemHistorico).join('')}
+          <div id="histExtraContainer" style="display:none;">${hist.slice(3).map(renderizarItemHistorico).join('')}</div>
+          <button type="button" class="btn-link btn-expandir-hist" id="btnToggleHist" onclick="alternarHistoricoCompleto(${hist.length})">Ver todo o histórico (${hist.length})</button>`
       : `<div style="font-size:13px; color:var(--muted);">Sem movimentações registradas ainda.</div>`;
 
     const protoEscapado = String(p.protocolo || '').replace(/'/g, "\\'");

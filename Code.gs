@@ -656,13 +656,54 @@ function excluirProjeto_(id) {
   return { ok: true, id: texto_(id) };
 }
 
-function registrarHistorico_(idProjeto, cliente, tipoDoc, subpasta, protocolo, resumo, link, refFinanceiro) {
-  const histSheet = getSheet_(ABA_HISTORICO);
+function montarLinhaHistorico_(idProjeto, cliente, tipoDoc, subpasta, protocolo, resumo, link, refFinanceiro) {
   const agora = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm');
-  histSheet.appendRow([
+  return [
 	agora, texto_(idProjeto), texto_(cliente), texto_(tipoDoc) || 'Movimentação', texto_(subpasta),
 	texto_(protocolo), texto_(resumo), texto_(link), texto_(refFinanceiro)
-  ]);
+  ];
+}
+
+function registrarHistorico_(idProjeto, cliente, tipoDoc, subpasta, protocolo, resumo, link, refFinanceiro) {
+  getSheet_(ABA_HISTORICO).appendRow(
+	montarLinhaHistorico_(idProjeto, cliente, tipoDoc, subpasta, protocolo, resumo, link, refFinanceiro)
+  );
+}
+
+function registrarHistoricoProcessamento_(historico, chaveArquivo, linhasErroPorChave, dados, falha = false) {
+  const linhasErro = chaveArquivo && linhasErroPorChave[chaveArquivo]
+	? linhasErroPorChave[chaveArquivo].slice()
+	: [];
+  if (!linhasErro.length) {
+	historico.appendRow(montarLinhaHistorico_(dados.idProjeto, dados.cliente, dados.tipoDoc, dados.subpasta,
+	  dados.protocolo, dados.resumo, dados.link, dados.refFinanceiro));
+	if (falha && chaveArquivo) {
+	  linhasErroPorChave[chaveArquivo] = [historico.getLastRow()];
+	}
+	return;
+  }
+
+  let linhaAtualizada = Math.max.apply(null, linhasErro);
+  if (falha) {
+	historico.getRange(linhaAtualizada, 1).setValue(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm'));
+	historico.getRange(linhaAtualizada, 7).setValue(texto_(dados.resumo));
+	return;
+  }
+
+  linhasErro.filter(linha => linha !== linhaAtualizada).sort((a, b) => b - a).forEach(linhaRemovida => {
+	historico.deleteRow(linhaRemovida);
+	if (linhaRemovida < linhaAtualizada) linhaAtualizada--;
+	Object.keys(linhasErroPorChave).forEach(chave => {
+	  const linhas = linhasErroPorChave[chave]
+		.filter(linha => linha !== linhaRemovida)
+		.map(linha => linha > linhaRemovida ? linha - 1 : linha);
+	  if (linhas.length) linhasErroPorChave[chave] = linhas;
+	  else delete linhasErroPorChave[chave];
+	});
+  });
+  historico.getRange(linhaAtualizada, 1, 1, 9).setValues([montarLinhaHistorico_(dados.idProjeto, dados.cliente,
+	dados.tipoDoc, dados.subpasta, dados.protocolo, dados.resumo, dados.link, dados.refFinanceiro)]);
+  delete linhasErroPorChave[chaveArquivo];
 }
 
 function sincronizarPastasDrive_(projetoIdAlvo = '') {
@@ -746,11 +787,20 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 	  : todosProjetos.filter(p => texto_(p.status) !== 'Aprovado / Concluído');
 	if (idAlvo && !projetosAtivos.length) throw new Error('Projeto não encontrado.');
 	const arquivosRegistrados = {};
+	const linhasErroPorChave = {};
+	const arquivosTentadosNestaExecucao = {};
 	const lastHistoryRow = historico.getLastRow();
 	if (lastHistoryRow >= 2) {
-	  historico.getRange(2, 8, lastHistoryRow - 1, 1).getValues().forEach(row => {
-		const chave = chaveArquivoDrive_(row[0]);
-		if (chave) arquivosRegistrados[chave] = true;
+	  historico.getRange(2, 4, lastHistoryRow - 1, 5).getValues().forEach((row, indice) => {
+		const tipoDocumento = texto_(row[0]);
+		const chave = chaveArquivoDrive_(row[4]);
+		if (!chave) return;
+		if (tipoDocumento === 'Erro IA') {
+		  if (!linhasErroPorChave[chave]) linhasErroPorChave[chave] = [];
+		  linhasErroPorChave[chave].push(indice + 2);
+		} else {
+		  arquivosRegistrados[chave] = true;
+		}
 	  });
 	}
 	const subpastasPrioridade1 = [
@@ -817,7 +867,8 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 		  const fileId = texto_(file.getId());
 		  const fileUrl = file.getUrl();
 		  const chaveArquivo = chaveArquivoDrive_(fileId || fileUrl);
-		  if (chaveArquivo && arquivosRegistrados[chaveArquivo]) continue;
+		  if (chaveArquivo && (arquivosRegistrados[chaveArquivo] || arquivosTentadosNestaExecucao[chaveArquivo])) continue;
+		  if (chaveArquivo) arquivosTentadosNestaExecucao[chaveArquivo] = true;
 		  const tarefa = { projeto: projeto, subpasta: subpasta, file: file, mimeType: mimeType, fileUrl: fileUrl, chaveArquivo: chaveArquivo };
 		  if (prioridade === 1) filaPrioridade1.push(tarefa);
 		  else filaPrioridade2.push(tarefa);
@@ -837,8 +888,11 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 	  if (subpastasPrioridade2.indexOf(texto_(subpasta.getName())) >= 0 && file.getSize() > 15 * 1024 * 1024) {
 		const erroTamanho = new Error('Arquivo ignorado por exceder 15 MB nas subpastas de disciplinas.');
 		const resumoIgnorado = mensagemErro_(erroTamanho);
+		registrarHistoricoProcessamento_(historico, chaveArquivo, linhasErroPorChave, {
+		  idProjeto: projeto.id, cliente: projeto.cliente, tipoDoc: 'Ignorado (>15MB)', subpasta: subpasta.getName(),
+		  protocolo: projeto.protocoloInterno, resumo: resumoIgnorado, link: fileUrl, refFinanceiro: ''
+		});
 		if (chaveArquivo) arquivosRegistrados[chaveArquivo] = true;
-		registrarHistorico_(projeto.id, projeto.cliente, 'Ignorado (>15MB)', subpasta.getName(), projeto.protocoloInterno, resumoIgnorado, fileUrl, '');
 		continue;
 	  }
 	  try {
@@ -875,16 +929,20 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 		if (resumoExtraido) dados.resumo = [texto_(existente.resumo), resumoExtraido].filter(Boolean).join('\n');
 		const pastaInfo = { nome: existente.codigoPasta, url: existente.pastaDrive };
 		salvarLinhaProjeto_(sheet, rowIndex, dados, existente, pastaInfo, status);
-		registrarHistorico_(projeto.id, existente.cliente, analise.tipoDocumento || 'Documento', subpasta.getName(),
-		  analise.protocolo || analise.art || analise.protocoloInterno || existente.protocoloInterno,
-		  resumoExtraido, fileUrl, analise.refFinanceiro);
+		registrarHistoricoProcessamento_(historico, chaveArquivo, linhasErroPorChave, {
+		  idProjeto: projeto.id, cliente: existente.cliente, tipoDoc: analise.tipoDocumento || 'Documento',
+		  subpasta: subpasta.getName(), protocolo: analise.protocolo || analise.art || analise.protocoloInterno || existente.protocoloInterno,
+		  resumo: resumoExtraido, link: fileUrl, refFinanceiro: analise.refFinanceiro
+		});
 		resultado.documentosLidos++;
 		if (chaveArquivo) arquivosRegistrados[chaveArquivo] = true;
 	  } catch (err) {
 		const mensagem = mensagemErro_(err);
 		resultado.erros.push(file.getName() + ': ' + mensagem);
-		if (chaveArquivo) arquivosRegistrados[chaveArquivo] = true;
-		registrarHistorico_(projeto.id, projeto.cliente, 'Erro IA', subpasta.getName(), projeto.protocoloInterno, mensagem, fileUrl, '');
+		registrarHistoricoProcessamento_(historico, chaveArquivo, linhasErroPorChave, {
+		  idProjeto: projeto.id, cliente: projeto.cliente, tipoDoc: 'Erro IA', subpasta: subpasta.getName(),
+			protocolo: projeto.protocoloInterno, resumo: mensagem, link: fileUrl, refFinanceiro: ''
+		  }, true);
 	  }
 	}
   } finally {
