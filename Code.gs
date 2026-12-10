@@ -1027,6 +1027,28 @@ function gerarDocumentoModeloDocs_(body) {
   return { ok: true, url: docUrl, titulo: nome };
 }
 
+function limparUndefinedNaPlanilha_() {
+  const sheet = getSheet_(ABA_PROJETOS);
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return;
+  const range = sheet.getRange(2, 1, lastRow - 1, LARGURA_PROJETOS);
+  const values = range.getValues();
+  for (let i = 0; i < values.length; i++) {
+    for (let c = 0; c < LARGURA_PROJETOS; c++) {
+      if (c === 7 || c === 12) continue;
+      if (c === 8) {
+        const raw = texto_(values[i][8]);
+        const visivel = texto_(extrairResumoVisivel_(raw));
+        const meta = metaProjeto_(parseMetaTecnica_(raw), null, true);
+        values[i][8] = comporResumoComMeta_(visivel, meta);
+      } else {
+        values[i][c] = texto_(values[i][c]);
+      }
+    }
+  }
+  range.setValues(values);
+}
+
 function formatarData_(val) {
   if (val instanceof Date) return Utilities.formatDate(val, 'America/Sao_Paulo', 'dd/MM/yyyy');
   return texto_(val);

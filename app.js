@@ -219,7 +219,12 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   function lerCache() {
     try {
       const raw = localStorage.getItem(CACHE_KEY);
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      const cache = JSON.parse(raw);
+      if (cache && Array.isArray(cache.projetos)) {
+        cache.projetos = cache.projetos.map(sanitizarProjeto);
+      }
+      return cache;
     } catch (e) { return null; }
   }
 
@@ -1271,7 +1276,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
     const codigoInput = document.getElementById('mCodigoPasta');
     if (p) {
-      codigoInput.value = p.codigoPasta || '';
+      codigoInput.value = valorSeguro(p.codigoPasta);
       codigoInput.readOnly = true;
     } else {
       codigoInput.value = '';
@@ -1286,32 +1291,32 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     document.getElementById('mResponsavel').value = valorSeguro(p && (p.contatoResponsavel || p.responsavel));
     document.getElementById('mParceiro').value = valorSeguro(p && p.parceiro);
     preencherCamposPessoa('m', p || {});
-    document.getElementById('mContato').value = p ? p.contato : '';
+    document.getElementById('mContato').value = valorSeguro(p && p.contato);
     atualizarLinkWhatsModal();
 
-    document.getElementById('mProtInterno').value = p ? (p.protocoloInterno || '') : calcularProximoProtocoloLocal();
-    document.getElementById('mProtocolo').value = p ? p.protocolo : '';
-    document.getElementById('mArt').value = p ? p.art : '';
-    document.getElementById('mStatus').value = p ? p.status : 'Em Elaboração';
-    document.getElementById('mOrgao').value = p ? p.orgao : 'Florianópolis';
-    popularEscopos('m', p ? p.escopo : '');
-    document.getElementById('mTitulo').value = p ? obterTituloProjeto(p) : '';
+    document.getElementById('mProtInterno').value = p ? valorSeguro(p.protocoloInterno) : calcularProximoProtocoloLocal();
+    document.getElementById('mProtocolo').value = valorSeguro(p && p.protocolo);
+    document.getElementById('mArt').value = valorSeguro(p && p.art);
+    document.getElementById('mStatus').value = valorSeguro(p && p.status) || 'Em Elaboração';
+    document.getElementById('mOrgao').value = valorSeguro(p && p.orgao) || 'Florianópolis';
+    popularEscopos('m', valorSeguro(p && p.escopo));
+    document.getElementById('mTitulo').value = p ? valorSeguro(obterTituloProjeto(p)) : '';
     atualizarTituloAutomatico('m');
-    document.getElementById('mPrazo').value = p ? p.prazo : '';
+    document.getElementById('mPrazo').value = valorSeguro(p && p.prazo);
 
-    document.getElementById('mEndereco').value = p ? p.endereco : '';
-    document.getElementById('mNumero').value = p ? p.numero : '';
-    document.getElementById('mBairro').value = p ? p.bairro : '';
-    document.getElementById('mCidade').value = p ? (p.cidade || 'Florianópolis/SC') : 'Florianópolis/SC';
-    document.getElementById('mCep').value = p ? p.cep : '';
-    document.getElementById('mLote').value = p ? p.lote : '';
-    document.getElementById('mQuadra').value = p ? p.quadra : '';
-    document.getElementById('mImobiliaria').value = p ? p.imobiliaria : '';
+    document.getElementById('mEndereco').value = valorSeguro(p && p.endereco);
+    document.getElementById('mNumero').value = valorSeguro(p && p.numero);
+    document.getElementById('mBairro').value = valorSeguro(p && p.bairro);
+    document.getElementById('mCidade').value = valorSeguro(p && p.cidade) || 'Florianópolis/SC';
+    document.getElementById('mCep').value = valorSeguro(p && p.cep);
+    document.getElementById('mLote').value = valorSeguro(p && p.lote);
+    document.getElementById('mQuadra').value = valorSeguro(p && p.quadra);
+    document.getElementById('mImobiliaria').value = valorSeguro(p && p.imobiliaria);
 
-    document.getElementById('mArea').value = p ? p.areaTerreno : '';
-    document.getElementById('mTO').value = p ? p.taxaOcupacao : '';
-    document.getElementById('mCA').value = p ? p.coefAproveitamento : '';
-    document.getElementById('mResumo').value = p ? p.resumo : '';
+    document.getElementById('mArea').value = valorSeguro(p && p.areaTerreno);
+    document.getElementById('mTO').value = valorSeguro(p && p.taxaOcupacao);
+    document.getElementById('mCA').value = valorSeguro(p && p.coefAproveitamento);
+    document.getElementById('mResumo').value = valorSeguro(p && p.resumo);
 
     atualizarResumoEndereco('m');
     recalcularIndices('m');
@@ -1320,7 +1325,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
   async function salvarManual() {
     if (salvandoManual) return;
-    const cliente = document.getElementById('mCliente').value.trim();
+    const cliente = valorSeguro(document.getElementById('mCliente').value).trim();
     if (!cliente) return mostrarToast('Informe o nome do cliente.');
 
     salvandoManual = true;
@@ -1384,6 +1389,9 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         docContrato: exist ? exist.docContrato : '',
         docProcuracao: exist ? exist.docProcuracao : ''
       };
+      Object.keys(dados).forEach(campo => {
+        dados[campo] = valorSeguro(dados[campo]);
+      });
 
       const otimista = { ...(exist || {}), ...dados, id: editandoId || ('temp-' + Date.now()) };
       if (exist && Array.isArray(exist.historico)) otimista.historico = exist.historico;
