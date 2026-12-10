@@ -775,6 +775,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         : '';
 
       const resumoHtml = p.resumo ? `<div class="proj-resumo">${escaparHtml(p.resumo)}</div>` : '';
+      const tituloSync = p.pastaDrive
+        ? (p.atualizadoEm ? 'Sincronizado • ' + p.atualizadoEm : 'Sincronizado')
+        : 'Apenas local / Sem pasta no Drive';
+      const iconeSync = p.pastaDrive
+        ? `<svg class="ico-sync ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" title="${escaparHtml(tituloSync)}" aria-label="${escaparHtml(tituloSync)}"><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h14a3 3 0 0 0 1-.8Z"/></svg>`
+        : `<svg class="ico-sync off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" title="${escaparHtml(tituloSync)}" aria-label="${escaparHtml(tituloSync)}"><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h10"/><path d="m16 16 5 5m0-5-5 5"/></svg>`;
+      const botaoSyncProjeto = `<button class="btn-sync-projeto" type="button" title="Sincronizar este projeto" aria-label="Sincronizar este projeto" onclick="event.stopPropagation(); sincronizarProjetoEspecifico('${escaparHtml(p.id)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>`;
       const empreendimentoLimpo = valorSeguro(p.empreendimento).replace(/^\d{6}\s*-?\s*/i, '').trim();
       const codigoPastaLimpo = valorSeguro(p.codigoPasta).replace(/^\d{6}\s*-?\s*/i, '').trim();
       const subLinha = [
@@ -801,7 +808,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         <article class="card-proj ${vis.card}" onclick="abrirDetalheProjeto('${p.id}')">
           <div class="proj-top">
             <div>
-              <div class="proj-titulo">${escaparHtml(obterTituloProjeto(p))}</div>
+              <div class="proj-titulo">${escaparHtml(obterTituloProjeto(p))}${iconeSync}${botaoSyncProjeto}</div>
               <div class="proj-sub">${escaparHtml(subLinha)}</div>
             </div>
             <select class="status-select ${vis.badge}" onclick="event.stopPropagation()" onchange="mudarStatusRapido('${p.id}', this.value)">
@@ -1481,6 +1488,25 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       excluindoProjeto = false;
       btn.disabled = false;
       btn.textContent = 'Sim, excluir projeto';
+    }
+  }
+
+  async function sincronizarProjetoEspecifico(id) {
+    try {
+      const res = await postAPI({ acao: 'sincronizarPastasDrive', projetoId: id });
+      if (!res || !res.ok) throw new Error((res && res.erro) || 'Falha ao sincronizar este projeto.');
+      await carregar(true);
+      const documentosLidos = Number(res.documentosLidos) || 0;
+      const erros = Array.isArray(res.erros) ? res.erros.length : 0;
+      if (documentosLidos) {
+        mostrarToast(erros ? `${documentosLidos} documento(s) lido(s); ${erros} erro(s).` : `${documentosLidos} documento(s) sincronizado(s).`);
+      } else if (erros) {
+        mostrarToast(`Sincronização concluída com ${erros} erro(s).`);
+      } else {
+        mostrarToast('Projeto já sincronizado. Nenhum documento novo.');
+      }
+    } catch (err) {
+      mostrarToast('Erro ao sincronizar projeto: ' + err.message);
     }
   }
 
