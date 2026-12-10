@@ -2,3 +2,6 @@
 desktop.ini
 *.vsidx
 .clasp.json
+.claspignore
+Code.gs
+deploy-gas.bat
