@@ -119,7 +119,7 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <input type="file" id="inputDocIA" accept="application/pdf,image/*" style="display:none" onchange="processarArquivoIA(event)">
+  <input type="file" id="inputDocIA" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif" style="display:none" onchange="processarArquivoIA(event)">
 
   <datalist id="parceirosLista"></datalist>
 
@@ -302,10 +302,14 @@
         </div>
       </div>
 
-      <div class="row-3">
+      <div class="row-4">
         <div class="campo">
           <label>Área Terreno (m²)</label>
           <input type="text" id="iaArea" oninput="recalcularIndices('ia')" placeholder="450.00">
+        </div>
+        <div class="campo">
+          <label>Área Construída (m²)</label>
+          <input type="text" id="iaAreaConstruida" placeholder="180.00">
         </div>
         <div class="campo">
           <label>Taxa Ocupação - TO (%)</label>
@@ -341,7 +345,7 @@
             <option value="08. Elétrico">08. Elétrico</option>
             <option value="09. Levantamento Topográfico">09. Levantamento Topográfico</option>
             <option value="10. ART">10. ART</option>
-            <option value="11. 26XXXX  CONSTRUÇÃO - Entrega">11. 26XXXX  CONSTRUÇÃO - Entrega</option>
+            <option value="11. 26XXXX CONSTRUÇÃO - Entrega">11. 26XXXX CONSTRUÇÃO - Entrega</option>
             <option value="12. Placa de Obra">12. Placa de Obra</option>
             <option value="13. NF">13. NF</option>
             <option value="14. Render">14. Render</option>
@@ -532,10 +536,14 @@
         </div>
       </div>
 
-      <div class="row-3">
+      <div class="row-4">
         <div class="campo">
           <label>Área Terreno (m²)</label>
           <input type="text" id="mArea" oninput="recalcularIndices('m')" placeholder="450.00">
+        </div>
+        <div class="campo">
+          <label>Área Construída (m²)</label>
+          <input type="text" id="mAreaConstruida" placeholder="180.00">
         </div>
         <div class="campo">
           <label>Taxa Ocupação - TO (%)</label>

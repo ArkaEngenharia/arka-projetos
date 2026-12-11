@@ -19,7 +19,7 @@ const SUBPASTAS_PADRAO = [
   '08. Elétrico',
   '09. Levantamento Topográfico',
   '10. ART',
-  '11. 26XXXX  CONSTRUÇÃO - Entrega',
+  '11. 26XXXX CONSTRUÇÃO - Entrega',
   '12. Placa de Obra',
   '13. NF',
   '14. Render'
@@ -38,7 +38,7 @@ const CAMPOS_META = [
   'cpfRepresentante', 'tipoEmpreendimento', 'contatoResponsavel', 'responsavel',
   'parceiro', 'tituloCard', 'protocoloInterno', 'contato', 'art', 'endereco',
   'numero', 'bairro', 'cidade', 'cep', 'lote', 'quadra', 'imobiliaria',
-  'areaTerreno', 'taxaOcupacao', 'coefAproveitamento', 'disciplinas', 'escopo',
+  'areaTerreno', 'areaConstruida', 'taxaOcupacao', 'coefAproveitamento', 'disciplinas', 'escopo',
   'prazo', 'orgao', 'resumo', 'docContrato', 'docProcuracao'
 ];
 
@@ -147,7 +147,7 @@ function limparPrefixoCronologico_(nomePasta) {
 }
 
 function limparProtocoloInicial_(valor) {
-  return texto_(valor).replace(/^\d{6}\s*-?\s*/i, '').trim();
+  return texto_(valor).replace(/^(?:\d{6}\s*-?\s*)+/i, '').trim();
 }
 
 function normalizarTextoBusca_(valor) {
@@ -170,8 +170,8 @@ function tituloCanonico_(dados) {
   const d = dados || {};
   const protocolo = texto_(d.protocoloInterno);
   const empreendimento = limparProtocoloInicial_(d.tipoEmpreendimento || d.empreendimento).toUpperCase();
-  const responsavel = limparProtocoloInicial_(valorPreferido_(d.contatoResponsavel, d.responsavel) ||
-	valorPreferido_(d.contratante, d.cliente) || texto_(d.razaoSocial));
+  const responsavel = [d.contatoResponsavel, d.responsavel, d.contratante, d.cliente, d.razaoSocial]
+	.map(limparProtocoloInicial_).find(Boolean) || '';
   const identificacao = [protocolo, empreendimento].filter(Boolean).join(' ');
   return [identificacao, responsavel].filter(Boolean).join(identificacao && responsavel ? ' - ' : '') || limparProtocoloInicial_(d.codigoPasta) || 'Novo Projeto';
 }
@@ -327,6 +327,7 @@ function getDadosCompletos_() {
 		quadra: texto_(meta.quadra),
 		imobiliaria: texto_(meta.imobiliaria),
 		areaTerreno: texto_(meta.areaTerreno),
+		areaConstruida: texto_(meta.areaConstruida),
 		taxaOcupacao: texto_(meta.taxaOcupacao),
 		coefAproveitamento: texto_(meta.coefAproveitamento),
 		disciplinas: texto_(meta.disciplinas || r[4]),
@@ -342,7 +343,7 @@ function getDadosCompletos_() {
 		docEntrega: texto_(r[11]),
 		docContrato: texto_(meta.docContrato),
 		docProcuracao: texto_(meta.docProcuracao),
-		atualizadoEm: formatarData_(r[12])
+		atualizadoEm: formatarDataHora_(r[12])
 	  };
 	  projetos.push(item);
 	  linhas.push({ id: id, projeto: item });
@@ -384,10 +385,10 @@ function getDadosCompletos_() {
   return { ok: true, projetos: projetos, proximoProtocoloInterno: gerarProximoProtocoloInterno_(projetos) };
 }
 
-function analisarDocumentoComGemini_(base64Data, fileName, mimeType, projetoIdHint) {
+function analisarDocumentoComGemini_(base64Data, fileName, mimeType, projetoIdHint, dadosAtuaisPrecarregados, bytesDiretos) {
   const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (!apiKey) throw new Error('GEMINI_API_KEY não configurada nas Propriedades do Script.');
-  const dadosAtuais = getDadosCompletos_();
+  const dadosAtuais = dadosAtuaisPrecarregados || getDadosCompletos_();
   const listaProjetos = dadosAtuais.projetos.map(p =>
 	'ID: ' + p.id + ' | Pasta: ' + p.codigoPasta + ' | Protocolo: ' + p.protocoloInterno + ' | Cliente: ' + p.cliente + ' | Responsável: ' + p.responsavel + ' | Processo: ' + p.protocolo
   ).join('\n');
@@ -395,26 +396,29 @@ function analisarDocumentoComGemini_(base64Data, fileName, mimeType, projetoIdHi
 	'Você é o assistente técnico de projetos da Arka Engenharia & Soluções Ltda. (Grande Florianópolis/SC).',
 	'Analise o documento anexado e extraia os dados estruturados solicitados em JSON.',
 	'Projetos cadastrados:', listaProjetos || '(Nenhum cadastrado)',
-	projetoIdHint ? 'Dica: pertence ao projeto ID ' + texto_(projetoIdHint) + '.' : '',
-	'Próximo protocolo interno sugerido: ' + dadosAtuais.proximoProtocoloInterno + '.',
-	'Extraia projetoIdExistente, tipoPessoa (PF/PJ), CPF, razão social, CNPJ, representante legal, CPF do representante, tipo de empreendimento, cliente, responsável, contato, órgão, escopo, protocolo, protocoloInterno AAMMNN, ART, status, prazo, endereço, número, bairro, cidade/UF, CEP, lote, quadra, inscrição imobiliária, área do terreno, taxa de ocupação, coeficiente de aproveitamento, resumo técnico breve, tipoDocumento, subpastaDestino e refFinanceiro.',
-	'Use status dentre: ' + ETAPAS_VALIDAS.join(' | ') + '. Se não houver status ou prazo explícito no documento, retorne string vazia.',
+	projetoIdHint ? 'Dica: pertence ao projeto ID ' + texto_(projetoIdHint) + '. Não invente nem altere o protocoloInterno: devolva exatamente o já cadastrado se identificado; caso contrário, string vazia.' : '',
+	!projetoIdHint ? 'Próximo protocolo interno sugerido: ' + dadosAtuais.proximoProtocoloInterno + '.' : '',
+	'Extraia projetoIdExistente, tipoPessoa (PF/PJ), contratante/proprietário, CPF, razão social, CNPJ, representante legal, CPF do representante, tipo de empreendimento, cliente, responsável, contato, órgão, escopo, protocolo, protocoloInterno AAMMNN, ART, status, prazo, endereço, número, bairro, cidade/UF, CEP, lote, quadra, inscrição imobiliária, área do terreno, área construída, taxa de ocupação, coeficiente de aproveitamento, resumo técnico breve, tipoDocumento, subpastaDestino e refFinanceiro.',
+	'NUNCA extraia Arka Engenharia, Karla Linhares Araujo Müller, Arthur Müller de Azevedo ou o profissional técnico emissor de ART/TRT/RRT/levantamento topográfico (engenheiro, arquiteto ou topógrafo) nos campos cliente, responsavel, cpf, cnpj, razaoSocial ou representanteLegal. Sempre identifique e extraia o Contratante / Proprietário do imóvel.',
+	'escopo deve conter exclusivamente uma ou mais destas disciplinas, separadas por " + ": Arquitetônico Legal, Arquitetônico Executivo, Estrutural, Hidrossanitário Legal, Hidrossanitário Executivo, Elétrico, PPCI, Regularização, Levantamento Topográfico. Nunca copie a lista de atividades técnicas do CREA.',
+	'Só preencha prazo se o documento for explicitamente notificação, ofício ou parecer de órgão público/prefeitura com data limite de resposta/atendimento. Nunca use previsão de término de obra de ART, data de levantamento topográfico, data de NF ou assinatura de contrato como prazo.',
+	'Use status dentre: ' + ETAPAS_VALIDAS.join(' | ') + '. Se não houver status ou prazo explícito elegível no documento, retorne string vazia.',
 	'Use subpastaDestino dentre: ' + SUBPASTAS_PADRAO.join(' | ') + '.',
 	'Para campos ausentes, retorne string vazia. Não retorne a palavra undefined.'
   ].filter(Boolean).join('\n');
   const propriedades = {
-	projetoIdExistente: { type: 'STRING' }, tipoPessoa: { type: 'STRING' }, cpf: { type: 'STRING' },
+	projetoIdExistente: { type: 'STRING' }, tipoPessoa: { type: 'STRING' }, contratante: { type: 'STRING' }, cpf: { type: 'STRING' },
 	razaoSocial: { type: 'STRING' }, cnpj: { type: 'STRING' }, representanteLegal: { type: 'STRING' },
 	cpfRepresentante: { type: 'STRING' }, tipoEmpreendimento: { type: 'STRING' }, cliente: { type: 'STRING' },
 	responsavel: { type: 'STRING' }, contato: { type: 'STRING' }, orgao: { type: 'STRING' }, escopo: { type: 'STRING' },
 	protocolo: { type: 'STRING' }, protocoloInterno: { type: 'STRING' }, art: { type: 'STRING' }, status: { type: 'STRING' }, prazo: { type: 'STRING' },
 	endereco: { type: 'STRING' }, numero: { type: 'STRING' }, bairro: { type: 'STRING' }, cidade: { type: 'STRING' },
 	cep: { type: 'STRING' }, lote: { type: 'STRING' }, quadra: { type: 'STRING' }, imobiliaria: { type: 'STRING' },
-	areaTerreno: { type: 'STRING' }, taxaOcupacao: { type: 'STRING' }, coefAproveitamento: { type: 'STRING' },
+	areaTerreno: { type: 'STRING' }, areaConstruida: { type: 'STRING' }, taxaOcupacao: { type: 'STRING' }, coefAproveitamento: { type: 'STRING' },
 	resumo: { type: 'STRING' }, tipoDocumento: { type: 'STRING' }, subpastaDestino: { type: 'STRING' }, refFinanceiro: { type: 'STRING' }
   };
   const tipoMime = texto_(mimeType) || 'application/pdf';
-  const bytes = Utilities.base64Decode(base64Data);
+  const bytes = bytesDiretos || Utilities.base64Decode(base64Data);
   const payload = {
 	contents: [{ parts: [{ text: prompt }] }],
 	generationConfig: {
@@ -426,7 +430,8 @@ function analisarDocumentoComGemini_(base64Data, fileName, mimeType, projetoIdHi
   let arquivoTemporarioNome = '';
   try {
 	if (bytes.length <= 4 * 1024 * 1024) {
-	  payload.contents[0].parts.push({ inlineData: { mimeType: tipoMime, data: texto_(base64Data) } });
+	  const dadosBase64 = texto_(base64Data) || Utilities.base64Encode(bytes);
+	  payload.contents[0].parts.push({ inlineData: { mimeType: tipoMime, data: dadosBase64 } });
 	} else {
 	  const uploadUrl = 'https://generativelanguage.googleapis.com/upload/v1beta/files?key=' + encodeURIComponent(apiKey);
 	  const uploadResponse = UrlFetchApp.fetch(uploadUrl, {
@@ -491,6 +496,8 @@ function localizarLinhaProjeto_(sheet, dados, registros) {
   }
   for (let i = 0; i < registros.length; i++) {
 	const p = registros[i];
+	const pastaExistente = normalizarUrlPasta_(p.pastaDrive);
+	if (url && pastaExistente && pastaExistente !== url) continue;
 	const mesmoNome = nome && normalizarTextoBusca_(limparPrefixoCronologico_(p.codigoPasta)) === nome;
 	const mesmoProto = proto && texto_(p.protocoloInterno) === proto;
 	if (mesmoNome || mesmoProto) return p;
@@ -506,7 +513,7 @@ function lerLinhaProjeto_(sheet, rowIndex) {
 	id: texto_(row[0]), codigoPasta: limparPrefixoCronologico_(row[1]), cliente: texto_(row[2]),
 	orgao: texto_(row[3]), escopo: texto_(row[4]), protocolo: texto_(row[5]), status: texto_(row[6]),
 	prazo: formatarData_(row[7]), resumo: extrairResumoVisivel_(row[8]), pastaDrive: texto_(row[9]),
-	docProtocolo: texto_(row[10]), docEntrega: texto_(row[11]), atualizadoEm: texto_(row[12]),
+	docProtocolo: texto_(row[10]), docEntrega: texto_(row[11]), atualizadoEm: formatarDataHora_(row[12]),
 	protocoloInterno: texto_(meta.protocoloInterno), tipoPessoa: texto_(meta.tipoPessoa),
 	contratante: texto_(meta.contratante), cpf: texto_(meta.cpf), razaoSocial: texto_(meta.razaoSocial),
 	cnpj: texto_(meta.cnpj), representanteLegal: texto_(meta.representanteLegal), cpfRepresentante: texto_(meta.cpfRepresentante),
@@ -514,7 +521,7 @@ function lerLinhaProjeto_(sheet, rowIndex) {
 	responsavel: texto_(meta.contatoResponsavel || meta.responsavel), parceiro: texto_(meta.parceiro), tituloCard: texto_(meta.tituloCard),
 	contato: texto_(meta.contato), art: texto_(meta.art), endereco: texto_(meta.endereco), numero: texto_(meta.numero),
 	bairro: texto_(meta.bairro), cidade: texto_(meta.cidade), cep: texto_(meta.cep), lote: texto_(meta.lote), quadra: texto_(meta.quadra),
-	imobiliaria: texto_(meta.imobiliaria), areaTerreno: texto_(meta.areaTerreno), taxaOcupacao: texto_(meta.taxaOcupacao),
+	imobiliaria: texto_(meta.imobiliaria), areaTerreno: texto_(meta.areaTerreno), areaConstruida: texto_(meta.areaConstruida), taxaOcupacao: texto_(meta.taxaOcupacao),
 	coefAproveitamento: texto_(meta.coefAproveitamento), disciplinas: texto_(meta.disciplinas || meta.escopo || row[4]),
 	docContrato: texto_(meta.docContrato), docProcuracao: texto_(meta.docProcuracao)
   };
@@ -527,11 +534,12 @@ function salvarLinhaProjeto_(sheet, rowIndex, dados, existente, pastaInfo, statu
   const codigo = texto_(pastaInfo && pastaInfo.nome) || titulo;
   const principal = nomePrincipal_(Object.assign({}, existente || {}, dados, meta));
   const atual = rowIndex >= 2 ? sheet.getRange(rowIndex, 1, 1, LARGURA_PROJETOS).getValues()[0] : null;
+  const clienteSalvo = dados.preservarClienteDaPlanilha && atual && texto_(atual[2]) ? texto_(atual[2]) : principal;
   const id = atual ? texto_(atual[0]) : texto_(dados.id) || 'PRJ-' + Utilities.getUuid().slice(0, 8);
   const row = [
 	id,
 	codigo,
-	principal,
+	clienteSalvo,
 	texto_(dados.orgao) || texto_(atual && atual[3]) || texto_(existente && existente.orgao) || 'Florianópolis',
 	texto_(meta.disciplinas) || (atual ? texto_(atual[4]) : ''),
 	texto_(dados.protocolo) || (atual ? texto_(atual[5]) : '') || texto_(existente && existente.protocolo),
@@ -541,7 +549,7 @@ function salvarLinhaProjeto_(sheet, rowIndex, dados, existente, pastaInfo, statu
 	texto_(pastaInfo && pastaInfo.url) || (atual ? texto_(atual[9]) : '') || texto_(existente && existente.pastaDrive),
 	texto_(dados.docProtocolo) || (atual ? texto_(atual[10]) : ''),
 	texto_(dados.docEntrega) || (atual ? texto_(atual[11]) : ''),
-	Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy')
+	Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm')
   ];
   if (rowIndex >= 2) sheet.getRange(rowIndex, 1, 1, LARGURA_PROJETOS).setValues([row]);
   else {
@@ -569,12 +577,13 @@ function salvarProjetoManual_(dados) {
 	const codigoPreferido = dadosFinal.tituloCard || tituloCanonico_(Object.assign({}, dadosFinal, { cliente: principal }));
 	const urlExistente = texto_(dados.pastaDrive) || texto_(existente && existente.pastaDrive);
 	if (urlExistente || principal) {
-	  pastaInfo = obterOuCriarPastaProjeto_(codigoPreferido, proto, principal, meta.contatoResponsavel, urlExistente, dadosFinal.tipoEmpreendimento);
+	  pastaInfo = obterOuCriarPastaProjeto_(codigoPreferido, proto, principal, meta.contatoResponsavel, urlExistente, dadosFinal.tipoEmpreendimento,
+		texto_(dados.renomearPastaDrive).toLowerCase() === 'true' || dados.renomearPastaDrive === true);
 	}
 	if (!pastaInfo) pastaInfo = { nome: codigoPreferido, url: urlExistente };
 	const salvo = salvarLinhaProjeto_(sheet, rowIndex, dadosFinal, existente, pastaInfo, normalizarStatus_(dados.status));
 	registrarHistorico_(salvo.id, salvo.cliente, existente ? 'Atualização Manual' : 'Cadastro', '-', texto_(dados.protocolo) || proto,
-	  texto_(dados.resumo) || (existente ? 'Dados do projeto atualizados.' : 'Projeto criado no painel.'), salvo.pastaDrive, '');
+	  texto_(dados.resumo) || (existente ? 'Dados do projeto atualizados.' : 'Projeto criado no painel.'), '', '');
 	return { ok: true, id: salvo.id, pastaDrive: salvo.pastaDrive, codigoPasta: salvo.codigoPasta, tituloCard: salvo.meta.tituloCard };
   } finally {
 	lock.releaseLock();
@@ -636,24 +645,36 @@ function encontrarIndiceLinhaPorId_(sheet, id) {
 }
 
 function alterarStatusProjeto_(id, novoStatus) {
-  const sheet = getSheet_(ABA_PROJETOS);
-  const rowIndex = encontrarIndiceLinhaPorId_(sheet, id);
-  if (rowIndex < 2) return { ok: false, erro: 'Registro não encontrado.' };
-  const status = normalizarStatus_(novoStatus);
-  const cliente = texto_(sheet.getRange(rowIndex, 3).getValue());
-  const protocolo = texto_(sheet.getRange(rowIndex, 6).getValue());
-  sheet.getRange(rowIndex, 7).setValue(status);
-  sheet.getRange(rowIndex, 13).setValue(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy'));
-  registrarHistorico_(id, cliente, 'Mudança de Etapa', '-', protocolo, 'Etapa alterada para: ' + status, '', '');
-  return { ok: true, id: texto_(id), status: status };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sheet = getSheet_(ABA_PROJETOS);
+    const rowIndex = encontrarIndiceLinhaPorId_(sheet, id);
+    if (rowIndex < 2) return { ok: false, erro: 'Registro não encontrado.' };
+    const status = normalizarStatus_(novoStatus);
+    const cliente = texto_(sheet.getRange(rowIndex, 3).getValue());
+    const protocolo = texto_(sheet.getRange(rowIndex, 6).getValue());
+    sheet.getRange(rowIndex, 7).setValue(status);
+    sheet.getRange(rowIndex, 13).setValue(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm'));
+    registrarHistorico_(id, cliente, 'Mudança de Etapa', '-', protocolo, 'Etapa alterada para: ' + status, '', '');
+    return { ok: true, id: texto_(id), status: status };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function excluirProjeto_(id) {
-  const sheet = getSheet_(ABA_PROJETOS);
-  const rowIndex = encontrarIndiceLinhaPorId_(sheet, id);
-  if (rowIndex < 2) return { ok: false, erro: 'Registro não encontrado.' };
-  sheet.deleteRow(rowIndex);
-  return { ok: true, id: texto_(id) };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sheet = getSheet_(ABA_PROJETOS);
+    const rowIndex = encontrarIndiceLinhaPorId_(sheet, id);
+    if (rowIndex < 2) return { ok: false, erro: 'Registro não encontrado.' };
+    sheet.deleteRow(rowIndex);
+    return { ok: true, id: texto_(id) };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function montarLinhaHistorico_(idProjeto, cliente, tipoDoc, subpasta, protocolo, resumo, link, refFinanceiro) {
@@ -687,6 +708,7 @@ function removerLinhasErroDuplicadas_(historico, linhasErroPorId, fileId, manter
 }
 
 function registrarHistoricoProcessamento_(historico, fileId, linhasErroPorId, dados, falha = false) {
+  if (!texto_(historico.getRange(1, 9).getValue())) historico.getRange(1, 9).setValue('Ref. Financeiro');
   const linhasErro = fileId && linhasErroPorId[fileId]
 	? linhasErroPorId[fileId].slice().sort((a, b) => a - b)
 	: [];
@@ -706,8 +728,8 @@ function registrarHistoricoProcessamento_(historico, fileId, linhasErroPorId, da
   }
 
   removerLinhasErroDuplicadas_(historico, linhasErroPorId, fileId, linhaAtualizada);
-  historico.getRange(linhaAtualizada, 1, 1, 8).setValues([montarLinhaHistorico_(dados.idProjeto, dados.cliente,
-	dados.tipoDoc, dados.subpasta, dados.protocolo, dados.resumo, dados.link, dados.refFinanceiro).slice(0, 8)]);
+  historico.getRange(linhaAtualizada, 1, 1, 9).setValues([montarLinhaHistorico_(dados.idProjeto, dados.cliente,
+	dados.tipoDoc, dados.subpasta, dados.protocolo, dados.resumo, dados.link, dados.refFinanceiro)]);
   delete linhasErroPorId[fileId];
 }
 
@@ -719,6 +741,7 @@ function sincronizarPastasDrive_(projetoIdAlvo = '') {
       ok: true,
       adicionados: 0,
       documentosLidos: processamentoAlvo.documentosLidos,
+      restantes: processamentoAlvo.restantes,
       erros: processamentoAlvo.erros
     };
   }
@@ -730,7 +753,7 @@ function sincronizarPastasDrive_(projetoIdAlvo = '') {
 	const sheet = getSheet_(ABA_PROJETOS);
 	const completos = getDadosCompletos_();
 	const existentes = completos.projetos.slice();
-	const hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy');
+	const hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm');
 	const folders = raiz.getFolders();
 	while (folders.hasNext()) {
 	  const folder = folders.next();
@@ -741,11 +764,13 @@ function sincronizarPastasDrive_(projetoIdAlvo = '') {
 	  const proto = extrairProtocoloInterno_(nomeLimpo);
 	  const normUrl = normalizarUrlPasta_(url);
 	  const normNome = normalizarTextoBusca_(nomeLimpo);
-	  const jaExiste = existentes.some(p =>
-		(normUrl && normalizarUrlPasta_(p.pastaDrive) === normUrl) ||
-		(normNome && normalizarTextoBusca_(limparPrefixoCronologico_(p.codigoPasta)) === normNome) ||
-		(proto && texto_(p.protocoloInterno) === proto)
-	  );
+	  const jaExiste = existentes.some(p => {
+		const pastaExistente = normalizarUrlPasta_(p.pastaDrive);
+		if (normUrl && pastaExistente === normUrl) return true;
+		if (normUrl && pastaExistente && pastaExistente !== normUrl) return false;
+		return (normNome && normalizarTextoBusca_(limparPrefixoCronologico_(p.codigoPasta)) === normNome) ||
+		  (proto && texto_(p.protocoloInterno) === proto);
+	  });
 	  if (jaExiste) continue;
 	  const partes = nomeLimpo.split(/\s+-\s+/).map(texto_).filter(Boolean);
 	  const responsavel = limparProtocoloInicial_(partes.length > 1 ? partes[partes.length - 1] : '');
@@ -772,8 +797,18 @@ function sincronizarPastasDrive_(projetoIdAlvo = '') {
 	ok: true,
 	adicionados: adicionados,
 	documentosLidos: processamento.documentosLidos,
+	restantes: processamento.restantes,
 	erros: processamento.erros
   };
+}
+
+function coletarArquivosAteProfundidade_(pasta, profundidade, limiteProfundidade, resultado) {
+  const arquivos = pasta.getFiles();
+  while (arquivos.hasNext()) resultado.push(arquivos.next());
+  if (profundidade >= limiteProfundidade) return resultado;
+  const subpastas = pasta.getFolders();
+  while (subpastas.hasNext()) coletarArquivosAteProfundidade_(subpastas.next(), profundidade + 1, limiteProfundidade, resultado);
+  return resultado;
 }
 
 function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, projetoIdAlvo = '') {
@@ -786,7 +821,9 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 	const raiz = DriveApp.getFolderById(PASTA_RAIZ_ID);
 	const sheet = getSheet_(ABA_PROJETOS);
 	const historico = getSheet_(ABA_HISTORICO);
-	const todosProjetos = getDadosCompletos_().projetos;
+	if (!texto_(historico.getRange(1, 9).getValue())) historico.getRange(1, 9).setValue('Ref. Financeiro');
+	const dadosAtuais = getDadosCompletos_();
+	const todosProjetos = dadosAtuais.projetos;
 	const projetosAtivos = idAlvo
 	  ? todosProjetos.filter(p => p.id === idAlvo)
 	  : todosProjetos.filter(p => texto_(p.status) !== 'Aprovado / Concluído');
@@ -808,17 +845,17 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 		}
 	  });
 	}
-	const subpastasPrioridade1 = [
-	  '01. Documentos Prefeitura', '02. Documentos Cliente', '03. Contrato e Procuração',
-	  '09. Levantamento Topográfico', '10. ART', '13. NF'
-	];
-	const subpastasPrioridade2 = ['05. Arquitetônico', '06. Estrutural', '07. Hidrossanitário', '08. Elétrico'];
+	const palavrasPrioridade1 = ['prefeitura', 'cliente', 'contrato', 'procuracao', 'topografico', 'art', 'nf', 'correcoes', 'pmf', 'visa'];
+	const palavrasPrioridade2 = ['arquitetonico', 'estrutural', 'hidrossanitario', 'eletrico'];
+	const mimeTypesPermitidos = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 	const filaPrioridade1 = [];
 	const filaPrioridade2 = [];
 	const pastasProjeto = [];
 	if (idAlvo) {
 	  const projetoAlvo = projetosAtivos[0];
-	  const pastaId = extrairIdDrive_(projetoAlvo.pastaDrive);
+	  const pastaUrl = texto_(projetoAlvo.pastaDrive);
+	  const pastaId = extrairIdDrive_(pastaUrl);
+	  if (pastaUrl && !pastaId) throw new Error('Referência da pasta do projeto é inválida.');
 	  if (pastaId) {
 		pastasProjeto.push(DriveApp.getFolderById(pastaId));
 	  } else {
@@ -830,9 +867,7 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 		  const pasta = pastasRaiz.next();
 		  const nomePasta = texto_(pasta.getName());
 		  const nomeNormalizado = normalizarTextoBusca_(limparPrefixoCronologico_(nomePasta));
-		  const protocoloPasta = extrairProtocoloInterno_(nomePasta);
-		  if (nomesProjeto.indexOf(nomeNormalizado) >= 0 ||
-			(protocoloPasta && protocoloPasta === texto_(projetoAlvo.protocoloInterno))) {
+		  if (nomesProjeto.indexOf(nomeNormalizado) >= 0) {
 			pastasProjeto.push(pasta);
 			break;
 		  }
@@ -840,43 +875,56 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 	  }
 	  if (!pastasProjeto.length) throw new Error('Pasta do projeto não encontrada no Google Drive.');
 	} else {
-	  const pastasRaiz = raiz.getFolders();
-	  while (pastasRaiz.hasNext()) pastasProjeto.push(pastasRaiz.next());
+	  const pastasRaiz = [];
+	  const iterPastasRaiz = raiz.getFolders();
+	  while (iterPastasRaiz.hasNext()) pastasRaiz.push(iterPastasRaiz.next());
+	  projetosAtivos.forEach(projeto => {
+		try {
+		  const pastaUrl = texto_(projeto.pastaDrive);
+		  const pastaId = extrairIdDrive_(pastaUrl);
+		  if (pastaUrl && !pastaId) throw new Error('Referência da pasta é inválida.');
+		  if (pastaId) {
+			const folder = DriveApp.getFolderById(pastaId);
+			folder.getName();
+			pastasProjeto.push({ folder: folder, projeto: projeto });
+			return;
+		  }
+		  const nomesProjeto = [projeto.codigoPasta, projeto.tituloCard, projeto.titulo]
+			.map(nome => normalizarTextoBusca_(limparPrefixoCronologico_(texto_(nome))))
+			.filter(Boolean);
+		  const pasta = pastasRaiz.find(item => nomesProjeto.indexOf(normalizarTextoBusca_(limparPrefixoCronologico_(item.getName()))) >= 0);
+		  if (pasta) pastasProjeto.push({ folder: pasta, projeto: projeto });
+		} catch (err) {
+		  resultado.erros.push('Projeto ' + projeto.id + ': ' + mensagemErro_(err));
+		}
+	  });
 	}
 	for (let iPasta = 0; iPasta < pastasProjeto.length; iPasta++) {
-	  const folder = pastasProjeto[iPasta];
+	  const itemPasta = pastasProjeto[iPasta];
+	  const folder = itemPasta.folder || itemPasta;
+	  const projeto = itemPasta.projeto || projetosAtivos[0];
 	  const nomePasta = texto_(folder.getName());
 	  if (/^00\./.test(nomePasta)) continue;
-	  const urlPasta = folder.getUrl();
-	  const protocoloPasta = extrairProtocoloInterno_(nomePasta);
-	  const nomeNormalizado = normalizarTextoBusca_(limparPrefixoCronologico_(nomePasta));
-	  const projeto = idAlvo ? projetosAtivos[0] : projetosAtivos.find(p =>
-		(normalizarUrlPasta_(p.pastaDrive) && normalizarUrlPasta_(p.pastaDrive) === normalizarUrlPasta_(urlPasta)) ||
-		(nomeNormalizado && nomeNormalizado === normalizarTextoBusca_(limparPrefixoCronologico_(p.codigoPasta))) ||
-		(protocoloPasta && texto_(p.protocoloInterno) === protocoloPasta)
-	  );
-	  if (!projeto) continue;
-	  const precisaPrioridade2 = ['endereco', 'art', 'lote', 'quadra', 'areaTerreno'].some(campo => !texto_(projeto[campo]));
+	  const precisaPrioridade2 = ['endereco', 'art', 'lote', 'quadra', 'areaTerreno', 'areaConstruida'].some(campo => !texto_(projeto[campo]));
 	  const subpastas = folder.getFolders();
 	  while (subpastas.hasNext()) {
 		const subpasta = subpastas.next();
-		const nomeSubpasta = texto_(subpasta.getName());
-		const prioridade = subpastasPrioridade1.indexOf(nomeSubpasta) >= 0 ? 1
-		  : (precisaPrioridade2 && subpastasPrioridade2.indexOf(nomeSubpasta) >= 0 ? 2 : 0);
+		const palavrasSubpasta = normalizarTextoBusca_(limparPrefixoCronologico_(subpasta.getName())).split(/[^a-z0-9]+/).filter(Boolean);
+		const prioridade = palavrasPrioridade1.some(palavra => palavrasSubpasta.indexOf(palavra) >= 0) ? 1
+		  : (precisaPrioridade2 && palavrasPrioridade2.some(palavra => palavrasSubpasta.indexOf(palavra) >= 0) ? 2 : 0);
 		if (!prioridade) continue;
-		const files = subpasta.getFiles();
-		while (files.hasNext()) {
-		  const file = files.next();
+		const arquivosSubpasta = coletarArquivosAteProfundidade_(subpasta, 0, 2, []);
+		arquivosSubpasta.forEach(file => {
 		  const mimeType = texto_(file.getMimeType());
-		  if (mimeType !== 'application/pdf' && mimeType.indexOf('image/') !== 0) continue;
+		  if (mimeTypesPermitidos.indexOf(mimeType) < 0) return;
 		  const fileId = extrairIdDrive_(file.getId());
 		  const fileUrl = file.getUrl();
-		  if (fileId && (arquivosConcluidos[fileId] || arquivosTentadosNestaExecucao[fileId])) continue;
+		  if (fileId && (arquivosConcluidos[fileId] || arquivosTentadosNestaExecucao[fileId])) return;
 		  if (fileId) arquivosTentadosNestaExecucao[fileId] = true;
 		  const tarefa = { projeto: projeto, subpasta: subpasta, file: file, mimeType: mimeType, fileUrl: fileUrl, fileId: fileId };
 		  if (prioridade === 1) filaPrioridade1.push(tarefa);
 		  else filaPrioridade2.push(tarefa);
-		}
+		});
 	  }
 	}
 	const fila = filaPrioridade1.concat(filaPrioridade2);
@@ -889,9 +937,8 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 	  const fileUrl = tarefa.fileUrl;
 	  const fileId = tarefa.fileId;
 	  processados++;
-	  if (subpastasPrioridade2.indexOf(texto_(subpasta.getName())) >= 0 && file.getSize() > 15 * 1024 * 1024) {
-		const erroTamanho = new Error('Arquivo ignorado por exceder 15 MB nas subpastas de disciplinas.');
-		const resumoIgnorado = mensagemErro_(erroTamanho);
+	  if (file.getSize() > 15 * 1024 * 1024) {
+		const resumoIgnorado = 'Arquivo ignorado por exceder 15 MB.';
 		registrarHistoricoProcessamento_(historico, fileId, linhasErroPorId, {
 		  idProjeto: projeto.id, cliente: projeto.cliente, tipoDoc: 'Ignorado (>15MB)', subpasta: subpasta.getName(),
 		  protocolo: projeto.protocoloInterno, resumo: resumoIgnorado, link: fileUrl, refFinanceiro: ''
@@ -900,37 +947,37 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 		continue;
 	  }
 	  try {
-		const base64 = Utilities.base64Encode(file.getBlob().getBytes());
-		const analise = analisarDocumentoComGemini_(base64, file.getName(), tarefa.mimeType, projeto.id).analise;
+		const bytes = file.getBlob().getBytes();
+		const analise = analisarDocumentoComGemini_('', file.getName(), tarefa.mimeType, projeto.id, dadosAtuais, bytes).analise;
 		const rowIndex = encontrarIndiceLinhaPorId_(sheet, projeto.id);
 		if (rowIndex < 2) throw new Error('Projeto não encontrado para salvar os dados extraídos.');
 		const existente = lerLinhaProjeto_(sheet, rowIndex);
-		const dados = Object.assign({}, existente);
+		const dados = Object.assign({}, existente, { preservarClienteDaPlanilha: true });
+		if (!texto_(dados.tituloCard) && texto_(existente.codigoPasta)) dados.tituloCard = existente.codigoPasta;
 		const camposParaPreencher = [
 		  'cpf', 'razaoSocial', 'cnpj', 'representanteLegal', 'cpfRepresentante', 'endereco', 'numero',
-		  'bairro', 'cidade', 'cep', 'lote', 'quadra', 'imobiliaria', 'areaTerreno', 'taxaOcupacao',
+		  'bairro', 'cidade', 'cep', 'lote', 'quadra', 'imobiliaria', 'areaTerreno', 'areaConstruida', 'taxaOcupacao',
 		  'coefAproveitamento', 'art', 'contato'
 		];
 		camposParaPreencher.forEach(campo => {
 		  if (!texto_(dados[campo]) && texto_(analise[campo])) dados[campo] = analise[campo];
 		});
 		if (!texto_(dados.tipoPessoa) && /^(PF|PJ)$/i.test(texto_(analise.tipoPessoa))) dados.tipoPessoa = texto_(analise.tipoPessoa).toUpperCase();
-		if (!texto_(dados.cliente) && texto_(analise.cliente)) {
-		  dados.cliente = analise.cliente;
-		  if (!texto_(dados.contratante)) dados.contratante = analise.cliente;
-		}
+		if (!texto_(dados.cliente) && texto_(analise.cliente)) dados.cliente = analise.cliente;
+		if (!texto_(dados.contratante) && texto_(analise.contratante || analise.cliente)) dados.contratante = analise.contratante || analise.cliente;
 		if (!texto_(dados.contatoResponsavel) && texto_(analise.responsavel)) dados.contatoResponsavel = analise.responsavel;
 		if (!texto_(dados.responsavel) && texto_(analise.responsavel)) dados.responsavel = analise.responsavel;
 		if (!texto_(dados.tipoEmpreendimento) && texto_(analise.tipoEmpreendimento)) dados.tipoEmpreendimento = analise.tipoEmpreendimento;
 		if (!texto_(dados.disciplinas) && texto_(analise.escopo)) dados.disciplinas = analise.escopo;
-		if (texto_(analise.protocoloInterno)) dados.protocoloInterno = analise.protocoloInterno;
-		if (texto_(analise.protocolo)) dados.protocolo = analise.protocolo;
-		if (texto_(analise.prazo)) dados.prazo = analise.prazo;
+		if (!texto_(dados.protocolo) && texto_(analise.protocolo)) dados.protocolo = analise.protocolo;
+		if (!texto_(dados.prazo) && texto_(analise.prazo)) dados.prazo = analise.prazo;
 		const statusExtraido = texto_(analise.status);
 		const status = ETAPAS_VALIDAS.indexOf(statusExtraido) >= 0 ? statusExtraido : normalizarStatus_(existente.status);
 		if (!texto_(dados.orgao) && texto_(analise.orgao)) dados.orgao = analise.orgao;
 		const resumoExtraido = texto_(analise.resumo);
-		if (resumoExtraido) dados.resumo = [texto_(existente.resumo), resumoExtraido].filter(Boolean).join('\n');
+		if (resumoExtraido && (!texto_(existente.resumo) || texto_(existente.resumo) === 'Importado da pasta do Google Drive.')) {
+		  dados.resumo = resumoExtraido;
+		}
 		const pastaInfo = { nome: existente.codigoPasta, url: existente.pastaDrive };
 		salvarLinhaProjeto_(sheet, rowIndex, dados, existente, pastaInfo, status);
 		registrarHistoricoProcessamento_(historico, fileId, linhasErroPorId, {
@@ -949,6 +996,7 @@ function processarNovosDocumentosDasPastasComIA_(limiteArquivosPorExecucao = 6, 
 		}, true);
 	  }
 	}
+	resultado.restantes = Math.max(0, fila.length - processados);
   } finally {
 	lock.releaseLock();
   }
@@ -963,7 +1011,7 @@ function instalarGatilhoEstagiario30Min() {
   return { ok: true };
 }
 
-function obterOuCriarPastaProjeto_(codigoInformado, protoInterno, cliente, responsavel, pastaUrlExistente, tipoEmpreendimento) {
+function obterOuCriarPastaProjeto_(codigoInformado, protoInterno, cliente, responsavel, pastaUrlExistente, tipoEmpreendimento, renomearPastaDrive) {
   const raiz = DriveApp.getFolderById(PASTA_RAIZ_ID);
   const titulo = tituloCanonico_({
 	protocoloInterno: protoInterno,
@@ -980,8 +1028,7 @@ function obterOuCriarPastaProjeto_(codigoInformado, protoInterno, cliente, respo
 	if (id) {
 	  try {
 		const folder = DriveApp.getFolderById(id);
-		if (texto_(folder.getName()) !== codigo) folder.setName(codigo);
-		copiarArvorePastasModelo_(DriveApp.getFolderById(PASTA_MODELO_ID), folder);
+		if (renomearPastaDrive && texto_(folder.getName()) !== codigo) folder.setName(codigo);
 		return { folder: folder, url: folder.getUrl(), nome: texto_(folder.getName()) };
 	  } catch (err) {
 		if (String(err.message || '').toLowerCase().indexOf('not found') < 0 && String(err.message || '').toLowerCase().indexOf('does not exist') < 0) throw err;
@@ -997,16 +1044,15 @@ function obterOuCriarPastaProjeto_(codigoInformado, protoInterno, cliente, respo
 	const nomeExistente = limparPrefixoCronologico_(folder.getName());
 	if (/^00\./.test(texto_(folder.getName()))) continue;
 	const mesmoNome = nomeLimpoBusca && normalizarTextoBusca_(nomeExistente) === nomeLimpoBusca;
-	const mesmoProtocolo = protocolo && extrairProtocoloInterno_(nomeExistente) === protocolo;
+	const mesmoProtocolo = protocolo && extrairProtocoloInterno_(nomeExistente) === protocolo && mesmoNome;
 	if (mesmoNome || mesmoProtocolo) {
-	  if (texto_(folder.getName()) !== codigo) folder.setName(codigo);
-	  copiarArvorePastasModelo_(DriveApp.getFolderById(PASTA_MODELO_ID), folder);
+	  if (renomearPastaDrive && texto_(folder.getName()) !== codigo) folder.setName(codigo);
 	  return { folder: folder, url: folder.getUrl(), nome: texto_(folder.getName()) };
 	}
   }
 
   const novaPasta = raiz.createFolder(codigo);
-  copiarArvorePastasModelo_(DriveApp.getFolderById(PASTA_MODELO_ID), novaPasta);
+  copiarArvorePastasModelo_(DriveApp.getFolderById(PASTA_MODELO_ID), novaPasta, codigo);
   return { folder: novaPasta, url: novaPasta.getUrl(), nome: texto_(novaPasta.getName()) };
 }
 
@@ -1023,12 +1069,15 @@ function extrairIdDrive_(urlOuId) {
   return match ? (match[1] || match[0]) : '';
 }
 
-function copiarArvorePastasModelo_(pastaOrigem, pastaDestino) {
+function copiarArvorePastasModelo_(pastaOrigem, pastaDestino, codigoProjeto) {
   const origens = pastaOrigem.getFolders();
   while (origens.hasNext()) {
 	const origem = origens.next();
-	const nome = texto_(origem.getName());
+	let nome = texto_(origem.getName());
 	if (!nome) continue;
+	if (codigoProjeto && /^11\./.test(nome)) {
+	  nome = nome.replace(/26XXXX\s+CONSTRUÇÃO/i, texto_(codigoProjeto)).replace(/\s+/g, ' ').trim();
+	}
 	const destinos = pastaDestino.getFoldersByName(nome);
 	const destino = destinos.hasNext() ? destinos.next() : pastaDestino.createFolder(nome);
 	copiarArvorePastasModelo_(origem, destino);
@@ -1036,9 +1085,18 @@ function copiarArvorePastasModelo_(pastaOrigem, pastaDestino) {
 }
 
 function obterOuCriarSubpasta_(pastaProjeto, nomeSubpasta) {
-  const nome = texto_(nomeSubpasta) || SUBPASTAS_PADRAO[0];
-  const subs = pastaProjeto.getFoldersByName(nome);
-  return subs.hasNext() ? subs.next() : pastaProjeto.createFolder(nome);
+  let nome = texto_(nomeSubpasta) || SUBPASTAS_PADRAO[0];
+  const subs = pastaProjeto.getFolders();
+  const nomeNormalizado = normalizarTextoBusca_(nome);
+  const entrega = /^11\./.test(nomeNormalizado);
+  while (subs.hasNext()) {
+	const subpasta = subs.next();
+	const existenteNormalizado = normalizarTextoBusca_(subpasta.getName());
+	if (existenteNormalizado === nomeNormalizado) return subpasta;
+	if (entrega && (existenteNormalizado.indexOf('11.') === 0 || existenteNormalizado.indexOf('entrega') >= 0)) return subpasta;
+  }
+  if (entrega) nome = nome.replace(/26XXXX\s+CONSTRUÇÃO/i, texto_(pastaProjeto.getName()));
+  return pastaProjeto.createFolder(nome);
 }
 
 function buscarPastaModeloRecursiva_(raiz, nombreNormalizado) {
@@ -1126,26 +1184,40 @@ function substituirPlaceholdersDocumento_(doc, projeto) {
 	'{{ENDERECO_OBRA}}': endereco,
 	'{{DISCIPLINAS_ESCOPO}}': texto_(p.disciplinas || p.escopo),
 	'{{TIPO_EMPREENDIMENTO}}': texto_(p.tipoEmpreendimento || p.empreendimento),
-	'{{AREA_CONSTRUIDA}}': texto_(p.areaConstruida || p.areaTerreno),
-	'{{CIDADE_FORO}}': texto_(p.cidade) || texto_(p.orgao),
+	'{{AREA_CONSTRUIDA}}': texto_(p.areaConstruida),
+	'{{CIDADE_FORO}}': (texto_(p.cidade) || texto_(p.orgao)).replace(/\/[A-Za-z]{2}$/, ''),
 	'{{DATA_EXTENSO}}': dataExtenso_(new Date()),
 	'{{PARCEIRO}}': texto_(p.parceiro),
 	'{{CONTATO_RESPONSAVEL}}': texto_(p.contatoResponsavel || p.responsavel),
 	'{{RESUMO_PROJETO}}': texto_(p.resumo)
   };
+  const camposFaltantes = [];
   const body = doc.getBody();
-  Object.keys(placeholders).forEach(token => {
-	const valor = placeholders[token];
-	if (valor !== '') body.replaceText(escaparRegex_(token), valor);
-  });
   const header = doc.getHeader();
-  if (header) Object.keys(placeholders).forEach(token => { if (placeholders[token] !== '') header.replaceText(escaparRegex_(token), placeholders[token]); });
   const footer = doc.getFooter();
-  if (footer) Object.keys(placeholders).forEach(token => { if (placeholders[token] !== '') footer.replaceText(escaparRegex_(token), placeholders[token]); });
+  Object.keys(placeholders).forEach(token => {
+	const existeNoModelo = body.getText().indexOf(token) >= 0 ||
+	  (header && header.getText().indexOf(token) >= 0) ||
+	  (footer && footer.getText().indexOf(token) >= 0);
+	if (!existeNoModelo) return;
+	if (!placeholders[token]) {
+	  camposFaltantes.push(token.replace(/[{}]/g, ''));
+	  placeholders[token] = '________________';
+	} else {
+	  placeholders[token] = placeholders[token].replace(/\$/g, '$$$$');
+	}
+	body.replaceText(escaparRegex_(token), placeholders[token]);
+	if (header) header.replaceText(escaparRegex_(token), placeholders[token]);
+	if (footer) footer.replaceText(escaparRegex_(token), placeholders[token]);
+  });
   doc.saveAndClose();
+  return camposFaltantes;
 }
 
 function gerarDocumentoModeloDocs_(body) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
   const id = texto_(body.id);
   if (!id) return { ok: false, erro: 'ID do projeto não informado.' };
   const tipoDocumento = texto_(body.tipoDocumento);
@@ -1179,7 +1251,7 @@ function gerarDocumentoModeloDocs_(body) {
 	throw new Error('O modelo encontrado não é um Google Docs nativo nem um arquivo DOCX conversível: ' + modelo.getName());
   }
   const doc = DocumentApp.openById(novoArquivo.getId());
-  substituirPlaceholdersDocumento_(doc, projeto);
+  const camposFaltantes = substituirPlaceholdersDocumento_(doc, projeto);
   const docUrl = 'https://docs.google.com/document/d/' + novoArquivo.getId() + '/edit';
   const nome = novoArquivo.getName();
   const metaRaw = parseMetaTecnica_(sheet.getRange(rowIndex, 9).getValue());
@@ -1191,9 +1263,12 @@ function gerarDocumentoModeloDocs_(body) {
   sheet.getRange(rowIndex, 2).setValue(limparPrefixoCronologico_(folderProjeto.nome));
   sheet.getRange(rowIndex, 9).setValue(comporResumoComMeta_(extrairResumoVisivel_(sheet.getRange(rowIndex, 9).getValue()), meta));
   sheet.getRange(rowIndex, 10).setValue(folderProjeto.url);
-  sheet.getRange(rowIndex, 13).setValue(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy'));
+  sheet.getRange(rowIndex, 13).setValue(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm'));
   registrarHistorico_(id, nomePrincipal_(projeto), tipoDocumento + ' (' + perfil + ')', PASTA_CONTRATO, protocolo, 'Documento gerado a partir do modelo.', docUrl, '');
-  return { ok: true, url: docUrl, titulo: nome };
+  return { ok: true, url: docUrl, titulo: nome, camposFaltantes: camposFaltantes };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function limparUndefinedNaPlanilha_() {

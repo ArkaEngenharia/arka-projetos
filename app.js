@@ -1,5 +1,5 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQXnRZzpMuX9aRHXoH9nD-gWOmSKMy9p7rIEZrDp-yWkHE/exec';
-  const CACHE_KEY = 'arka_projetos_cache_v6';
+  const CACHE_KEY = 'arka_projetos_cache_v7';
   const ESCOPOS_FIXOS_KEY = 'arka_escopos_fixos_v1';
   const ETAPAS = ['Em Elaboração', 'Pronto p/ Protocolo', 'Em Análise', 'Com Pendências', 'Aprovado / Concluído'];
   const ESCOPOS_BASE = [
@@ -67,6 +67,51 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     return valorSeguro(valor).normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
   }
 
+  function sanitizarItemHistorico(item) {
+    const origem = item && typeof item === 'object' ? item : {};
+    return {
+      dataHora: valorSeguro(origem.dataHora),
+      tipoDoc: valorSeguro(origem.tipoDoc),
+      subpasta: valorSeguro(origem.subpasta),
+      protocolo: valorSeguro(origem.protocolo),
+      resumo: valorSeguro(origem.resumo),
+      link: valorSeguro(origem.link),
+      refFinanceiro: valorSeguro(origem.refFinanceiro)
+    };
+  }
+
+  function normalizarLinkDocumento(valor) {
+    const link = valorSeguro(valor);
+    if (!link) return '';
+    try {
+      const url = new URL(link);
+      const idMatch = url.pathname.match(/\/(?:file\/)?d\/([\w-]+)/i);
+      const id = idMatch ? idMatch[1] : url.searchParams.get('id');
+      if (id) return 'drive-file:' + id;
+      url.hash = '';
+      url.searchParams.sort();
+      return (url.origin + url.pathname + url.search).replace(/\/+$/, '');
+    } catch (e) {
+      return link.split('#')[0].trim();
+    }
+  }
+
+  function chaveHistorico(item) {
+    const h = sanitizarItemHistorico(item);
+    const normalizar = valor => valorSeguro(valor).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    return [normalizar(h.dataHora), normalizar(h.tipoDoc), normalizarLinkDocumento(h.link), normalizar(h.resumo)].join('|');
+  }
+
+  function deduplicarHistorico(lista) {
+    const vistos = new Set();
+    return (Array.isArray(lista) ? lista : []).map(sanitizarItemHistorico).filter(item => {
+      const chave = chaveHistorico(item);
+      if (vistos.has(chave)) return false;
+      vistos.add(chave);
+      return true;
+    });
+  }
+
   function sanitizarProjeto(projeto) {
     const limpo = {};
     Object.entries(projeto && typeof projeto === 'object' ? projeto : {}).forEach(([chave, valor]) => {
@@ -84,13 +129,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     limpo.escopo = limpo.disciplinas;
     const tipoPessoa = valorSeguro(limpo.tipoPessoa).toUpperCase();
     limpo.tipoPessoa = tipoPessoa === 'PJ' || tipoPessoa === 'PF' ? tipoPessoa : '';
-    limpo.historico = Array.isArray(limpo.historico) ? limpo.historico.map(item => sanitizarProjeto(item)) : [];
+    limpo.historico = deduplicarHistorico(limpo.historico);
     return limpo;
   }
 
   const CAMPOS_FORMULARIO_NOVOS = [
     'tipoPessoa', 'contratante', 'cpf', 'razaoSocial', 'cnpj', 'representanteLegal',
-    'cpfRepresentante', 'tipoEmpreendimento', 'contatoResponsavel', 'parceiro',
+    'cpfRepresentante', 'tipoEmpreendimento', 'contatoResponsavel', 'parceiro', 'areaConstruida',
     'resumo', 'tituloCard', 'disciplinas', 'docContrato', 'docProcuracao', 'updatedAt'
   ];
 
@@ -172,10 +217,11 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     const vistos = new Map();
 
     itens.forEach((projeto, indice) => {
+      const pastaNormalizada = normalizarPastaDrive(projeto.pastaDrive);
       const chaves = [
         projeto.id ? 'id:' + String(projeto.id).trim() : '',
-        normalizarPastaDrive(projeto.pastaDrive),
-        projeto.protocoloInterno ? 'protocolo:' + normalizarIdentificador(projeto.protocoloInterno) : ''
+        pastaNormalizada,
+        !pastaNormalizada && projeto.protocoloInterno ? 'protocolo:' + normalizarIdentificador(projeto.protocoloInterno) : ''
       ].filter(Boolean);
       chaves.forEach(chave => {
         if (vistos.has(chave)) unir(indice, vistos.get(chave));
@@ -209,15 +255,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
       const idReal = ordenados.find(p => p.id && !/^temp-/i.test(String(p.id)));
       if (idReal) consolidado.id = idReal.id;
-      const historico = [];
-      const vistosHistorico = new Set();
-      ordenados.forEach(projeto => (Array.isArray(projeto.historico) ? projeto.historico : []).forEach(item => {
-        const chave = JSON.stringify(item);
-        if (!vistosHistorico.has(chave)) {
-          vistosHistorico.add(chave);
-          historico.push(item);
-        }
-      }));
+      const historico = deduplicarHistorico(ordenados.reduce((itens, projeto) =>
+        itens.concat(Array.isArray(projeto.historico) ? projeto.historico : []), []));
       if (historico.length) consolidado.historico = historico;
       return consolidado;
     });
@@ -268,6 +307,18 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
   function escaparHtml(valor) {
     return valorSeguro(valor).replace(/[&<>"']/g, caractere => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[caractere]));
+  }
+
+  function escaparHref(valor) {
+    const link = valorSeguro(valor);
+    if (!link) return '#';
+    try {
+      const protocolo = new URL(link, window.location.href).protocol;
+      if (protocolo !== 'http:' && protocolo !== 'https:') return '#';
+    } catch (e) {
+      return '#';
+    }
+    return escaparHtml(link);
   }
 
   function atualizarCamposPessoa(prefixo) {
@@ -435,13 +486,31 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   }
 
   function gerarTituloProjeto(projeto) {
-    const limparProtocoloInicial = valor => valorSeguro(valor).replace(/^\d{6}\s*-?\s*/i, '').trim();
+    const limparProtocoloInicial = valor => valorSeguro(valor).replace(/^(?:\d{6}\s*-?\s*)+/i, '').trim();
     const empreendimento = limparProtocoloInicial(projeto.tipoEmpreendimento || projeto.empreendimento).toUpperCase();
-    const partes = [valorSeguro(projeto.protocoloInterno), empreendimento].filter(Boolean);
+    const protocoloRaw = valorSeguro(projeto.protocoloInterno);
+    const protocoloMatch = protocoloRaw.match(/^\d{6}/);
+    const protocolo = protocoloMatch ? protocoloMatch[0] : protocoloRaw;
+    const partes = [protocolo, empreendimento].filter(Boolean);
     const identificacao = partes.join(' ');
     const responsavel = limparProtocoloInicial(projeto.contatoResponsavel || projeto.responsavel || projeto.contratante || projeto.cliente);
     return [identificacao, responsavel].filter(Boolean).join(identificacao && responsavel ? ' - ' : '') || limparProtocoloInicial(projeto.codigoPasta);
+  }
 
+  function cidadePadraoPorOrgao(orgao) {
+    const chave = valorSeguro(orgao).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const cidades = {
+      florianopolis: 'Florianópolis/SC',
+      palhoca: 'Palhoça/SC',
+      'sao jose': 'São José/SC',
+      biguacu: 'Biguaçu/SC',
+      outro: ''
+    };
+    return cidades[chave] || '';
+  }
+
+  function argumentoJsSeguro(valor) {
+    return JSON.stringify(String(valor)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function marcarTituloManualAlterado() {
@@ -566,7 +635,12 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
   function parseNumBR(val) {
     if (val === undefined || val === null) return NaN;
-    const limpo = String(val).replace(/[^\d,.-]/g, '').replace(',', '.');
+    let limpo = String(val).replace(/[^\d,.-]/g, '');
+    if (limpo.indexOf(',') >= 0) {
+      limpo = limpo.replace(/\./g, '').replace(',', '.');
+    } else if ((limpo.match(/\./g) || []).length > 1 || /^-?\d{1,3}(\.\d{3})+$/.test(limpo)) {
+      limpo = limpo.replace(/\./g, '');
+    }
     return parseFloat(limpo);
   }
 
@@ -587,12 +661,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     document.getElementById(prefixo + 'CAMaxCalc').textContent = fmtNum(caMax);
   }
 
-  function exibirAppAposPin(data) {
+  function exibirAppAposPin(data, origemServidor = true) {
     const lista = Array.isArray(data) ? data : (data && data.projetos ? data.projetos : []);
     if (data && data.proximoProtocoloInterno) {
       proximoProtInternoServidor = data.proximoProtocoloInterno;
     }
-    projetosGlobais = deduplicarProjetos(mesclarRespostaComCache(lista.filter(p => p && !isBombeirosItem(p))));
+    const projetosSanitizados = lista.filter(p => p && !isBombeirosItem(p)).map(sanitizarProjeto);
+    projetosGlobais = deduplicarProjetos(projetosSanitizados);
     salvarCache();
     document.getElementById('pinScreen').style.display = 'none';
     document.getElementById('appContent').style.display = 'block';
@@ -621,7 +696,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     document.getElementById('pinErro').textContent = '';
 
     try {
-      const res = await fetch(`${API_URL}?pin=${encodeURIComponent(pinDigitado)}`);
+      const res = await fetch(`${API_URL}?pin=${encodeURIComponent(pinDigitado)}&_t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (!data || !data.ok) {
         document.getElementById('pinErro').textContent = (data && data.erro) || 'PIN incorreto.';
@@ -661,7 +736,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       document.getElementById('loading').style.display = 'block';
     }
     try {
-      const res = await fetch(`${API_URL}?pin=${encodeURIComponent(pinAtual)}`);
+      const res = await fetch(`${API_URL}?pin=${encodeURIComponent(pinAtual)}&_t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data && data.authErro) {
         salvarSessaoPin('');
@@ -697,6 +772,35 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       navigator.clipboard.writeText(txt).catch(() => {});
     }
     mostrarToast(msg || ('Copiado: ' + txt));
+  }
+
+  function obterArquivosReaisProjeto(projeto) {
+    const tiposIgnorados = new Set(['atualizacao manual', 'cadastro', 'mudanca de etapa', 'erro ia', 'ignorado']);
+    const normalizar = valor => valorSeguro(valor).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const vistos = new Set();
+    return (Array.isArray(projeto && projeto.historico) ? projeto.historico : []).filter(item => {
+      const link = valorSeguro(item && item.link);
+      if (!link) return false;
+      const tipo = normalizar(item.tipoDoc);
+      if (tiposIgnorados.has(tipo) || tipo.startsWith('ignorado ')) return false;
+      let url;
+      try { url = new URL(link); } catch (e) { return false; }
+      if (/\/folders\//i.test(url.pathname)) return false;
+      const chave = normalizarLinkDocumento(link);
+      if (!chave || vistos.has(chave)) return false;
+      vistos.add(chave);
+      return true;
+    });
+  }
+
+  function copiarProtocoloProjeto(id) {
+    const projeto = projetosGlobais.find(item => item.id === id);
+    if (projeto) copiarTexto(projeto.protocolo || projeto.protocoloInterno || '');
+  }
+
+  function copiarEnderecoProjeto(id) {
+    const projeto = projetosGlobais.find(item => item.id === id);
+    if (projeto) copiarTexto(formatarResumoEnderecoObj(projeto), 'Endereço copiado!');
   }
 
   function copiarResumoWhatsApp(id) {
@@ -776,9 +880,9 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       ).join('');
 
       const protoRef = p.protocolo || p.protocoloInterno || '';
-      const protoEscapado = String(protoRef).replace(/'/g, "\\'");
+      const idArgumento = argumentoJsSeguro(p.id);
       const chipProto = protoRef
-        ? `<span class="chip-proto" onclick="event.stopPropagation(); copiarTexto('${protoEscapado}')" title="Toque para copiar">${escaparHtml(protoRef)}</span>`
+        ? `<span class="chip-proto" onclick="event.stopPropagation(); copiarProtocoloProjeto(${idArgumento})" title="Toque para copiar">${escaparHtml(protoRef)}</span>`
         : `<span class="chip-meta">Sem protocolo</span>`;
 
       const urgente = p.status !== 'Aprovado / Concluído' && prazoProximoOuVencido(p.prazo);
@@ -795,9 +899,9 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       const iconeSync = p.pastaDrive
         ? `<span class="sync-wrap" title="${tituloSyncEscapado}" aria-label="${tituloSyncEscapado}"><svg class="ico-sync ok" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${tituloSyncEscapado}</title><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h14a3 3 0 0 0 1-.8Z"/></svg></span>`
         : `<span class="sync-wrap" title="${tituloSyncEscapado}" aria-label="${tituloSyncEscapado}"><svg class="ico-sync off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${tituloSyncEscapado}</title><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h10"/><path d="m16 16 5 5m0-5-5 5"/></svg></span>`;
-      const botaoSyncProjeto = `<button class="btn-sync-projeto" type="button" title="Sincronizar este projeto" aria-label="Sincronizar este projeto" onclick="event.stopPropagation(); sincronizarProjetoEspecifico('${escaparHtml(p.id)}', this)"><svg class="ico-sync-btn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>`;
-      const empreendimentoLimpo = valorSeguro(p.empreendimento).replace(/^\d{6}\s*-?\s*/i, '').trim();
-      const codigoPastaLimpo = valorSeguro(p.codigoPasta).replace(/^\d{6}\s*-?\s*/i, '').trim();
+      const botaoSyncProjeto = `<button class="btn-sync-projeto" type="button" title="Sincronizar este projeto" aria-label="Sincronizar este projeto" onclick="event.stopPropagation(); sincronizarProjetoEspecifico(${idArgumento}, this)"><svg class="ico-sync-btn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>`;
+      const empreendimentoLimpo = valorSeguro(p.empreendimento).replace(/^(?:\d{6}\s*-?\s*)+/i, '').trim();
+      const codigoPastaLimpo = valorSeguro(p.codigoPasta).replace(/^(?:\d{6}\s*-?\s*)+/i, '').trim();
       const subLinha = [
         p.orgao,
         p.protocoloInterno ? 'Int. ' + p.protocoloInterno : '',
@@ -807,25 +911,25 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       ].filter(Boolean).join(' • ');
 
       const btnPasta = p.pastaDrive
-        ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank" onclick="event.stopPropagation()">${icoFolder} Pasta</a>`
-        : `<button class="btn-link" onclick="event.stopPropagation(); abrirModalProjeto('${p.id}')">${icoFolder} Vincular Pasta</button>`;
+        ? `<a class="btn-link" href="${escaparHref(p.pastaDrive)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${icoFolder} Pasta</a>`
+        : `<button class="btn-link" onclick="event.stopPropagation(); abrirModalProjeto(${idArgumento})">${icoFolder} Vincular Pasta</button>`;
 
       const whatsUrl = montarUrlWhatsApp(p.contato);
       const btnWhats = whatsUrl
-        ? `<a class="btn-link whats-btn" href="${whatsUrl}" target="_blank" onclick="event.stopPropagation()">WhatsApp</a>`
+        ? `<a class="btn-link whats-btn" href="${escaparHref(whatsUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>`
         : '';
 
-      const qtdDocs = (p.historico || []).filter(h => h.link).length;
+      const qtdDocs = obterArquivosReaisProjeto(p).length;
       const hintDocs = qtdDocs > 0 ? `${qtdDocs} arquivo(s) • Toque p/ abrir` : 'Toque p/ abrir ficha';
 
       return `
-        <article class="card-proj ${vis.card}" onclick="abrirDetalheProjeto('${p.id}')">
+        <article class="card-proj ${vis.card}" onclick="abrirDetalheProjeto(${idArgumento})">
           <div class="proj-top">
             <div>
               <div class="proj-titulo">${escaparHtml(obterTituloProjeto(p))}${iconeSync}${botaoSyncProjeto}</div>
               <div class="proj-sub">${escaparHtml(subLinha)}</div>
             </div>
-            <select class="status-select ${vis.badge}" onclick="event.stopPropagation()" onchange="mudarStatusRapido('${p.id}', this.value)">
+            <select class="status-select ${vis.badge}" onclick="event.stopPropagation()" onchange="mudarStatusRapido(${idArgumento}, this.value)">
               ${optionsStatus}
             </select>
           </div>
@@ -838,7 +942,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
           <div class="proj-links">
             <div class="links-esq">
               ${btnPasta}
-              <button class="btn-link ia-btn" onclick="event.stopPropagation(); iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
+              <button class="btn-link ia-btn" onclick="event.stopPropagation(); iniciarImportacaoIA(${idArgumento})">+ Doc IA</button>
               ${btnWhats}
             </div>
             <span class="hint-abrir">${hintDocs}</span>
@@ -882,9 +986,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     const whatsUrl = montarUrlWhatsApp(p.contato);
 
     const hist = Array.isArray(p.historico) ? p.historico : [];
-    const arquivos = hist.filter(h => h.link);
+    const arquivos = obterArquivosReaisProjeto(p);
     const docContrato = p.docContrato || (hist.find(h => h.link && /contrato/i.test(h.tipoDoc || '')) || {}).link || '';
     const docProcuracao = p.docProcuracao || (hist.find(h => h.link && /procura/i.test(h.tipoDoc || '')) || {}).link || '';
+    const idArgumento = argumentoJsSeguro(id);
+    const areaTerrenoTexto = valorSeguro(p.areaTerreno).replace(/\s*m(?:²|2)\s*/gi, '').trim();
+    const areaConstruidaTexto = valorSeguro(p.areaConstruida).replace(/\s*m(?:²|2)\s*/gi, '').trim();
+    const taxaOcupacaoTexto = valorSeguro(p.taxaOcupacao).replace(/\s*%\s*/g, '').trim();
 
     const arquivosHtml = arquivos.length
       ? arquivos.map(a => `
@@ -893,7 +1001,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
               <strong>${escaparHtml(a.tipoDoc)}${a.protocolo ? ' • ' + escaparHtml(a.protocolo) : ''}</strong>
               <span>${a.subpasta && a.subpasta !== '-' ? escaparHtml(a.subpasta) + ' • ' : ''}${escaparHtml(a.dataHora)}</span>
             </div>
-            <a class="btn-link" href="${escaparHtml(a.link)}" target="_blank" rel="noopener">${icoDoc} Abrir</a>
+            <a class="btn-link" href="${escaparHref(a.link)}" target="_blank" rel="noopener">${icoDoc} Abrir</a>
           </div>
         `).join('')
       : `<div style="font-size:13px; color:var(--muted);">Nenhum arquivo anexado via app ainda. Use "+ Doc IA" para importar PDFs, consultas de viabilidade, ARTs ou NFs.</div>`;
@@ -912,8 +1020,6 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
           <button type="button" class="btn-link btn-expandir-hist" id="btnToggleHist" onclick="alternarHistoricoCompleto(${hist.length})">Ver todo o histórico (${hist.length})</button>`
       : `<div style="font-size:13px; color:var(--muted);">Sem movimentações registradas ainda.</div>`;
 
-    const protoEscapado = String(p.protocolo || '').replace(/'/g, "\\'");
-    const endEscapado = String(endResumo || '').replace(/'/g, "\\'");
     const tituloEscapado = escaparHtml(obterTituloProjeto(p));
 
     document.getElementById('detalheConteudo').innerHTML = `
@@ -924,7 +1030,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
           </div>
           <div id="detalheTituloEditWrap" style="display:none; margin-top:4px; gap:6px; align-items:center;">
             <input type="text" id="detalheTituloInput" value="${tituloEscapado}" style="padding:7px 10px; border:1px solid var(--orange); border-radius:8px; font-size:15px; font-weight:700; color:var(--navy); width:240px;">
-            <button type="button" class="btn-mini" style="background:var(--orange); color:#fff; border-color:var(--orange);" onclick="salvarTituloInline('${p.id}')">Salvar</button>
+            <button type="button" class="btn-mini" style="background:var(--orange); color:#fff; border-color:var(--orange);" onclick="salvarTituloInline(${idArgumento})">Salvar</button>
             <button type="button" class="btn-mini" onclick="cancelarEdicaoTituloInline()">Cancelar</button>
           </div>
           <div class="trello-sub">${p.codigoPasta ? 'Pasta: ' + escaparHtml(p.codigoPasta) + ' • ' : ''}${escaparHtml(p.orgao || '')}${p.escopo ? ' • ' + escaparHtml(p.escopo) : ''}</div>
@@ -936,15 +1042,15 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       <div class="trello-section">
         <div class="trello-sec-title">Etapa e Ações Rápidas</div>
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-          <select class="status-select ${vis.badge}" onchange="mudarStatusRapido('${p.id}', this.value)">
-            ${optionsStatus}
-          </select>
-          ${p.pastaDrive ? `<a class="btn-link" href="${p.pastaDrive}" target="_blank">${icoFolder} Pasta Drive</a>` : ''}
-          <button class="btn-link" onclick="event.stopPropagation(); sincronizarProjetoEspecifico('${p.id}', this)"><svg class="ico-sync-btn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg>Sincronizar Pasta</button>
-          <button class="btn-link ia-btn" onclick="iniciarImportacaoIA('${p.id}')">+ Doc IA</button>
-          <button class="btn-link" onclick="copiarResumoWhatsApp('${p.id}')">Copiar WhatsApp</button>
-          ${whatsUrl ? `<a class="btn-link whats-btn" href="${whatsUrl}" target="_blank">Chamar no Whats</a>` : ''}
-          ${mapsUrl ? `<a class="btn-link" href="${mapsUrl}" target="_blank">Google Maps</a>` : ''}
+           <select class="status-select ${vis.badge}" onchange="mudarStatusRapido(${idArgumento}, this.value)">
+             ${optionsStatus}
+           </select>
+           ${p.pastaDrive ? `<a class="btn-link" href="${escaparHref(p.pastaDrive)}" target="_blank" rel="noopener">${icoFolder} Pasta Drive</a>` : ''}
+           <button class="btn-link" onclick="event.stopPropagation(); sincronizarProjetoEspecifico(${idArgumento}, this)"><svg class="ico-sync-btn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg>Sincronizar Pasta</button>
+          <button class="btn-link ia-btn" onclick="iniciarImportacaoIA(${idArgumento})">+ Doc IA</button>
+          <button class="btn-link" onclick="copiarResumoWhatsApp(${idArgumento})">Copiar WhatsApp</button>
+          ${whatsUrl ? `<a class="btn-link whats-btn" href="${escaparHref(whatsUrl)}" target="_blank" rel="noopener">Chamar no Whats</a>` : ''}
+          ${mapsUrl ? `<a class="btn-link" href="${escaparHref(mapsUrl)}" target="_blank" rel="noopener">Google Maps</a>` : ''}
         </div>
       </div>
 
@@ -953,11 +1059,11 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         <div class="trello-grid">
           <div class="trello-box">
             <small>Protocolo Interno Arka</small>
-            <strong>${p.protocoloInterno || '-'}</strong>
+            <strong>${escaparHtml(p.protocoloInterno || '-')}</strong>
           </div>
           <div class="trello-box">
             <small>Protocolo Prefeitura</small>
-            <strong>${p.protocolo ? `<span style="cursor:pointer;" onclick="copiarTexto('${protoEscapado}')">${p.protocolo} (copiar)</span>` : 'Não informado'}</strong>
+            <strong>${p.protocolo ? `<span style="cursor:pointer;" onclick="copiarProtocoloProjeto(${idArgumento})">${escaparHtml(p.protocolo)} (copiar)</span>` : 'Não informado'}</strong>
           </div>
           <div class="trello-box">
             <small>Cliente</small>
@@ -977,19 +1083,19 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
           </div>
           <div class="trello-box">
             <small>Contato / Prazo</small>
-            <strong>${[p.contato, p.prazo ? 'Prazo: ' + p.prazo : ''].filter(Boolean).join(' • ') || '-'}</strong>
+            <strong>${[p.contato ? escaparHtml(p.contato) : '', p.prazo ? 'Prazo: ' + escaparHtml(p.prazo) : ''].filter(Boolean).join(' • ') || '-'}</strong>
           </div>
           <div class="trello-box">
             <small>Endereço Completo</small>
-            <strong>${endResumo ? `<span style="cursor:pointer;" onclick="copiarTexto('${endEscapado}', 'Endereço copiado!')">${escaparHtml(endResumo)}</span>` : '-'}</strong>
+            <strong>${endResumo ? `<span style="cursor:pointer;" onclick="copiarEnderecoProjeto(${idArgumento})">${escaparHtml(endResumo)}</span>` : '-'}</strong>
           </div>
           <div class="trello-box">
             <small>Lote / Quadra / Inscrição Imobiliária</small>
-            <strong>${[p.lote ? 'Lt ' + p.lote : '', p.quadra ? 'Qd ' + p.quadra : '', p.imobiliaria].filter(Boolean).join(' • ') || '-'}</strong>
+            <strong>${[p.lote ? 'Lt ' + escaparHtml(p.lote) : '', p.quadra ? 'Qd ' + escaparHtml(p.quadra) : '', escaparHtml(p.imobiliaria)].filter(Boolean).join(' • ') || '-'}</strong>
           </div>
           <div class="trello-box">
-            <small>Área Terreno / TO / CA</small>
-            <strong>${[p.areaTerreno ? p.areaTerreno + ' m²' : '', p.taxaOcupacao ? 'TO ' + p.taxaOcupacao + '%' : '', p.coefAproveitamento ? 'CA ' + p.coefAproveitamento : ''].filter(Boolean).join(' • ') || '-'}</strong>
+            <small>Área Terreno / Área Construída / TO / CA</small>
+            <strong>${[areaTerrenoTexto ? escaparHtml(areaTerrenoTexto) + ' m² terreno' : '', areaConstruidaTexto ? escaparHtml(areaConstruidaTexto) + ' m² construída' : '', taxaOcupacaoTexto ? 'TO ' + escaparHtml(taxaOcupacaoTexto) + '%' : '', p.coefAproveitamento ? 'CA ' + escaparHtml(p.coefAproveitamento) : ''].filter(Boolean).join(' • ') || '-'}</strong>
           </div>
           <div class="trello-box">
             <small>Índices Máximos (TO / CA)</small>
@@ -1006,17 +1112,17 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       <div class="trello-section">
         <div class="trello-sec-title">Documentos do Projeto (${arquivos.length})</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-          ${p.docProtocolo ? `<a class="btn-link" href="${p.docProtocolo}" target="_blank">${icoDoc} Último Protocolo/Parecer</a>` : ''}
-          ${p.docEntrega ? `<a class="btn-link" href="${p.docEntrega}" target="_blank">${icoDoc} Prancha / ART Vigente</a>` : ''}
+          ${p.docProtocolo ? `<a class="btn-link" href="${escaparHref(p.docProtocolo)}" target="_blank" rel="noopener">${icoDoc} Último Protocolo/Parecer</a>` : ''}
+          ${p.docEntrega ? `<a class="btn-link" href="${escaparHref(p.docEntrega)}" target="_blank" rel="noopener">${icoDoc} Prancha / ART Vigente</a>` : ''}
         </div>
         <div class="docs-modelo">
           <div class="docs-modelo-titulo">Contrato e Procuração</div>
           <div class="docs-modelo-acoes">
             <span class="tag-parceiro">${p.tipoPessoa === 'PJ' ? 'Pessoa Jurídica (PJ)' : 'Pessoa Física (PF)'}</span>
-            <button type="button" class="btn-link" onclick="gerarDocumentoModeloDocs('${p.id}', 'Contrato')">Gerar Contrato</button>
-            <button type="button" class="btn-link" onclick="gerarDocumentoModeloDocs('${p.id}', 'Procuração')">Gerar Procuração</button>
-            ${docContrato ? `<a class="btn-link" href="${docContrato}" target="_blank" rel="noopener">${icoDoc} Abrir Contrato</a>` : ''}
-            ${docProcuracao ? `<a class="btn-link" href="${docProcuracao}" target="_blank" rel="noopener">${icoDoc} Abrir Procuração</a>` : ''}
+            <button type="button" class="btn-link" onclick="gerarDocumentoModeloDocs(${idArgumento}, 'Contrato')">Gerar Contrato</button>
+            <button type="button" class="btn-link" onclick="gerarDocumentoModeloDocs(${idArgumento}, 'Procuração')">Gerar Procuração</button>
+            ${docContrato ? `<a class="btn-link" href="${escaparHref(docContrato)}" target="_blank" rel="noopener">${icoDoc} Abrir Contrato</a>` : ''}
+            ${docProcuracao ? `<a class="btn-link" href="${escaparHref(docProcuracao)}" target="_blank" rel="noopener">${icoDoc} Abrir Procuração</a>` : ''}
           </div>
           ${!docContrato && !docProcuracao ? '<small class="docs-modelo-vazio">Nenhum modelo gerado para este projeto.</small>' : ''}
         </div>
@@ -1030,8 +1136,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
       <div class="trello-footer">
         <div style="display:flex; gap:8px;">
-          <button class="btn-link" onclick="fecharModal('modalDetalhe'); abrirModalProjeto('${p.id}')">Editar Dados</button>
-          <button class="btn-danger-pill" onclick="fecharModal('modalDetalhe'); excluirProjeto('${p.id}')">Excluir</button>
+          <button class="btn-link" onclick="fecharModal('modalDetalhe'); abrirModalProjeto(${idArgumento})">Editar Dados</button>
+          <button class="btn-danger-pill" onclick="fecharModal('modalDetalhe'); excluirProjeto(${idArgumento})">Excluir</button>
         </div>
         <button class="btn-link" onclick="fecharModal('modalDetalhe')">Fechar</button>
       </div>
@@ -1065,17 +1171,21 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         projeto.historico = res.historico;
       } else {
         const historico = Array.isArray(projeto.historico) ? projeto.historico : [];
+        const agora = new Date();
+        const pad = valor => String(valor).padStart(2, '0');
         projeto.historico = [...historico, {
           tipoDoc: `${tipoDocumento} (${tipoPessoa})`,
           link: url,
-          dataHora: new Date().toLocaleString('pt-BR'),
+          dataHora: `${pad(agora.getDate())}/${pad(agora.getMonth() + 1)}/${agora.getFullYear()} ${pad(agora.getHours())}:${pad(agora.getMinutes())}`,
           resumo: 'Documento gerado a partir do modelo.'
         }];
       }
       salvarCache();
       renderizar();
       abrirDetalheProjeto(id);
-      mostrarToast(`${tipoDocumento} gerado com sucesso!`);
+      mostrarToast(Array.isArray(res.camposFaltantes) && res.camposFaltantes.length
+        ? `${tipoDocumento} gerado. Campos pendentes: ${res.camposFaltantes.join(', ')}`
+        : `${tipoDocumento} gerado com sucesso!`);
     } catch (err) {
       mostrarToast('Erro ao gerar documento: ' + err.message);
     } finally {
@@ -1115,7 +1225,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     mostrarToast('Título atualizado!');
 
     try {
-      const res = await postAPI({ acao: 'salvarProjeto', dados: { ...p, titulo: novoTitulo, tituloCard: novoTitulo } });
+      const res = await postAPI({ acao: 'salvarProjeto', dados: { ...p, titulo: novoTitulo, tituloCard: novoTitulo, renomearPastaDrive: true } });
       if (!res.ok) throw new Error(res.erro);
       await carregar(true);
     } catch (err) {
@@ -1179,6 +1289,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     sel.value = projetosGlobais.some(p => p.id === idMatch) ? idMatch : '';
 
     const projMatch = projetosGlobais.find(p => p.id === sel.value);
+    const orgaoIA = (a.orgao && a.orgao !== 'CBMSC') ? a.orgao : (projMatch ? projMatch.orgao : 'Florianópolis');
     atualizarListaParceiros();
     document.getElementById('iaCliente').value = valorSeguro(a.contratante || a.cliente || (projMatch && (projMatch.contratante || projMatch.cliente)));
     preencherEmpreendimento('ia', valorSeguro(a.tipoEmpreendimento || a.empreendimento || (projMatch && (projMatch.tipoEmpreendimento || projMatch.empreendimento))));
@@ -1193,21 +1304,22 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     document.getElementById('iaProtInterno').value = a.protocoloInterno || (projMatch ? projMatch.protocoloInterno : calcularProximoProtocoloLocal());
     document.getElementById('iaProtocolo').value = a.protocolo || '';
     document.getElementById('iaArt').value = a.art || (projMatch ? projMatch.art : '');
-    document.getElementById('iaStatus').value = ETAPAS.includes(a.status) ? a.status : 'Em Elaboração';
-    document.getElementById('iaOrgao').value = (a.orgao && a.orgao !== 'CBMSC') ? a.orgao : (projMatch ? projMatch.orgao : 'Florianópolis');
+    document.getElementById('iaStatus').value = ETAPAS.includes(a.status) ? a.status : (projMatch ? projMatch.status : 'Em Elaboração');
+    document.getElementById('iaOrgao').value = orgaoIA;
     popularEscopos('ia', a.escopo || (projMatch ? projMatch.escopo : ''));
     document.getElementById('iaPrazo').value = a.prazo || '';
 
     document.getElementById('iaEndereco').value = a.endereco || (projMatch ? projMatch.endereco : '');
     document.getElementById('iaNumero').value = a.numero || (projMatch ? projMatch.numero : '');
     document.getElementById('iaBairro').value = a.bairro || (projMatch ? projMatch.bairro : '');
-    document.getElementById('iaCidade').value = a.cidade || (projMatch ? projMatch.cidade : 'Florianópolis/SC');
+    document.getElementById('iaCidade').value = a.cidade || (projMatch ? valorSeguro(projMatch.cidade) : '') || cidadePadraoPorOrgao(orgaoIA);
     document.getElementById('iaCep').value = a.cep || (projMatch ? projMatch.cep : '');
     document.getElementById('iaLote').value = a.lote || (projMatch ? projMatch.lote : '');
     document.getElementById('iaQuadra').value = a.quadra || (projMatch ? projMatch.quadra : '');
     document.getElementById('iaImobiliaria').value = a.imobiliaria || (projMatch ? projMatch.imobiliaria : '');
 
     document.getElementById('iaArea').value = a.areaTerreno || (projMatch ? projMatch.areaTerreno : '');
+    document.getElementById('iaAreaConstruida').value = a.areaConstruida || (projMatch ? projMatch.areaConstruida : '');
     document.getElementById('iaTO').value = a.taxaOcupacao || (projMatch ? projMatch.taxaOcupacao : '');
     document.getElementById('iaCA').value = a.coefAproveitamento || (projMatch ? projMatch.coefAproveitamento : '');
     document.getElementById('iaResumo').value = a.resumo || (projMatch ? projMatch.resumo : '');
@@ -1234,11 +1346,28 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       document.getElementById('iaResponsavel').value = valorSeguro(p.contatoResponsavel || p.responsavel);
       preencherCamposPessoa('ia', p);
       document.getElementById('iaParceiro').value = p.parceiro || '';
-      if (p.contato) document.getElementById('iaContato').value = p.contato;
-      if (p.protocoloInterno) document.getElementById('iaProtInterno').value = p.protocoloInterno;
-      if (p.art) document.getElementById('iaArt').value = p.art;
-      document.getElementById('iaOrgao').value = p.orgao || 'Florianópolis';
+      document.getElementById('iaContato').value = valorSeguro(p.contato);
+      document.getElementById('iaProtInterno').value = valorSeguro(p.protocoloInterno);
+      document.getElementById('iaArt').value = valorSeguro(p.art);
+      document.getElementById('iaStatus').value = ETAPAS.includes(p.status) ? p.status : 'Em Elaboração';
+      document.getElementById('iaOrgao').value = valorSeguro(p.orgao) || 'Florianópolis';
+      document.getElementById('iaPrazo').value = valorSeguro(p.prazo);
+      document.getElementById('iaEndereco').value = valorSeguro(p.endereco);
+      document.getElementById('iaNumero').value = valorSeguro(p.numero);
+      document.getElementById('iaBairro').value = valorSeguro(p.bairro);
+      document.getElementById('iaCidade').value = valorSeguro(p.cidade) || cidadePadraoPorOrgao(p.orgao);
+      document.getElementById('iaCep').value = valorSeguro(p.cep);
+      document.getElementById('iaLote').value = valorSeguro(p.lote);
+      document.getElementById('iaQuadra').value = valorSeguro(p.quadra);
+      document.getElementById('iaImobiliaria').value = valorSeguro(p.imobiliaria);
+      document.getElementById('iaArea').value = valorSeguro(p.areaTerreno);
+      document.getElementById('iaAreaConstruida').value = valorSeguro(p.areaConstruida);
+      document.getElementById('iaTO').value = valorSeguro(p.taxaOcupacao);
+      document.getElementById('iaCA').value = valorSeguro(p.coefAproveitamento);
+      document.getElementById('iaResumo').value = valorSeguro(p.resumo);
       popularEscopos('ia', p.escopo || '');
+      atualizarResumoEndereco('ia');
+      recalcularIndices('ia');
     }
   }
 
@@ -1282,6 +1411,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       quadra: document.getElementById('iaQuadra').value.trim(),
       imobiliaria: document.getElementById('iaImobiliaria').value.trim(),
       areaTerreno: document.getElementById('iaArea').value.trim(),
+      areaConstruida: document.getElementById('iaAreaConstruida').value.trim(),
       taxaOcupacao: document.getElementById('iaTO').value.trim(),
       coefAproveitamento: document.getElementById('iaCA').value.trim(),
       resumo: document.getElementById('iaResumo').value.trim(),
@@ -1290,8 +1420,9 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       tipoDocumento: window._tipoDocumentoIA || 'Documento',
       ...arquivoPendenteIA
     };
-    dados.titulo = gerarTituloProjeto(dados);
-    dados.tituloCard = dados.titulo;
+    const tituloExistente = projExist && valorSeguro(projExist.tituloCard || projExist.titulo);
+    dados.titulo = tituloExistente || gerarTituloProjeto(dados);
+    dados.tituloCard = tituloExistente || dados.titulo;
 
     try {
       const res = await postAPI({ acao: 'confirmarImportacaoIA', dados });
@@ -1337,7 +1468,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     document.getElementById('mProtocolo').value = valorSeguro(p && p.protocolo);
     document.getElementById('mArt').value = valorSeguro(p && p.art);
     document.getElementById('mStatus').value = valorSeguro(p && p.status) || 'Em Elaboração';
-    document.getElementById('mOrgao').value = valorSeguro(p && p.orgao) || 'Florianópolis';
+    const orgaoAtual = valorSeguro(p && p.orgao) || 'Florianópolis';
+    document.getElementById('mOrgao').value = orgaoAtual;
     popularEscopos('m', valorSeguro(p && p.escopo));
     document.getElementById('mTitulo').value = p ? valorSeguro(obterTituloProjeto(p)) : '';
     atualizarTituloAutomatico('m');
@@ -1346,13 +1478,14 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     document.getElementById('mEndereco').value = valorSeguro(p && p.endereco);
     document.getElementById('mNumero').value = valorSeguro(p && p.numero);
     document.getElementById('mBairro').value = valorSeguro(p && p.bairro);
-    document.getElementById('mCidade').value = valorSeguro(p && p.cidade) || 'Florianópolis/SC';
+    document.getElementById('mCidade').value = valorSeguro(p && p.cidade) || cidadePadraoPorOrgao(orgaoAtual);
     document.getElementById('mCep').value = valorSeguro(p && p.cep);
     document.getElementById('mLote').value = valorSeguro(p && p.lote);
     document.getElementById('mQuadra').value = valorSeguro(p && p.quadra);
     document.getElementById('mImobiliaria').value = valorSeguro(p && p.imobiliaria);
 
     document.getElementById('mArea').value = valorSeguro(p && p.areaTerreno);
+    document.getElementById('mAreaConstruida').value = valorSeguro(p && p.areaConstruida);
     document.getElementById('mTO').value = valorSeguro(p && p.taxaOcupacao);
     document.getElementById('mCA').value = valorSeguro(p && p.coefAproveitamento);
     document.getElementById('mResumo').value = valorSeguro(p && p.resumo);
@@ -1420,6 +1553,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         quadra: document.getElementById('mQuadra').value.trim(),
         imobiliaria: document.getElementById('mImobiliaria').value.trim(),
         areaTerreno: document.getElementById('mArea').value.trim(),
+        areaConstruida: document.getElementById('mAreaConstruida').value.trim(),
         taxaOcupacao: document.getElementById('mTO').value.trim(),
         coefAproveitamento: document.getElementById('mCA').value.trim(),
         resumo: document.getElementById('mResumo').value.trim(),
@@ -1428,11 +1562,12 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         docContrato: exist ? exist.docContrato : '',
         docProcuracao: exist ? exist.docProcuracao : ''
       };
-      Object.keys(dados).forEach(campo => {
-        dados[campo] = valorSeguro(dados[campo]);
-      });
+	Object.keys(dados).forEach(campo => {
+	  dados[campo] = valorSeguro(dados[campo]);
+	});
+	dados.renomearPastaDrive = !!(exist && dados.tituloCard.trim() !== obterTituloProjeto(exist).trim());
 
-      const otimista = { ...(exist || {}), ...dados, id: editandoId || ('temp-' + Date.now()) };
+	const otimista = { ...(exist || {}), ...dados, id: editandoId || ('temp-' + Date.now()) };
       if (exist && Array.isArray(exist.historico)) otimista.historico = exist.historico;
       projetosGlobais = deduplicarProjetos([...projetosGlobais.filter(p => p.id !== editandoId), otimista]);
       salvarCache();
@@ -1546,13 +1681,15 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       await carregar(true);
       if (modalAberto) abrirDetalheProjeto(id);
       const documentosLidos = Number(res.documentosLidos) || 0;
+      const restantes = Number(res.restantes) || 0;
       const erros = Array.isArray(res.erros) ? res.erros.length : 0;
+      const avisoFila = restantes > 0 ? ` • ${restantes} restante(s) na fila` : '';
       if (documentosLidos) {
-        mostrarToast(erros ? `${documentosLidos} documento(s) lido(s); ${erros} erro(s).` : `${documentosLidos} documento(s) sincronizado(s).`);
+        mostrarToast((erros ? `${documentosLidos} documento(s) lido(s); ${erros} erro(s).` : `${documentosLidos} documento(s) sincronizado(s).`) + avisoFila);
       } else if (erros) {
-        mostrarToast(`Sincronização concluída com ${erros} erro(s).`);
+        mostrarToast(`Sincronização concluída com ${erros} erro(s).${avisoFila}`);
       } else {
-        mostrarToast('Projeto já sincronizado. Nenhum documento novo.');
+        mostrarToast(`Projeto já sincronizado. Nenhum documento novo.${avisoFila}`);
       }
     } catch (err) {
       mostrarToast('Erro ao sincronizar projeto: ' + err.message);
@@ -1570,14 +1707,16 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       await carregar(true);
       const pastasImportadas = Number(res.adicionados) || 0;
       const documentosLidos = Number(res.documentosLidos) || 0;
+      const restantes = Number(res.restantes) || 0;
       const errosIA = Array.isArray(res.erros) ? res.erros.length : 0;
+      const avisoFila = restantes > 0 ? ` • ${restantes} restante(s) na fila` : '';
       if (pastasImportadas || documentosLidos) {
         const resumo = `${pastasImportadas} pasta(s) importada(s), ${documentosLidos} documento(s) lido(s) pela IA.`;
-        mostrarToast(errosIA ? `${resumo} ${errosIA} arquivo(s) com erro.` : resumo);
+        mostrarToast((errosIA ? `${resumo} ${errosIA} arquivo(s) com erro.` : resumo) + avisoFila);
       } else if (errosIA) {
-        mostrarToast(`Sincronização concluída com ${errosIA} erro(s) na leitura de documentos.`);
+        mostrarToast(`Sincronização concluída com ${errosIA} erro(s) na leitura de documentos.${avisoFila}`);
       } else {
-        mostrarToast('Todos os projetos já estão sincronizados!');
+        mostrarToast(`Todos os projetos já estão sincronizados!${avisoFila}`);
       }
     } catch (err) {
       mostrarToast('Erro: ' + err.message);
@@ -1595,7 +1734,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   if (pinAtual) {
     const cached = lerCache();
     if (cached && cached.projetos && cached.projetos.length) {
-      exibirAppAposPin(cached);
+      exibirAppAposPin(cached, false);
       carregar(true);
     } else {
       carregar();
