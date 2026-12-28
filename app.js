@@ -26,6 +26,8 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   let arquivoPendenteIA = null;
   let editandoId = '';
   let detalheProjetoIdAtual = '';
+  let detalheAbaAtual = 'visao';
+  let filtroDocsDetalheAtual = '';
   let salvandoManual = false;
 
   function lerSessaoPin() {
@@ -876,9 +878,11 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
   function renderStepperProjeto(status) {
     const etapaAtual = ETAPAS.indexOf(status);
+    const cores = ['#64748B', '#0369A1', '#F38909', '#DC2626', '#15803D'];
     const segmentos = ETAPAS.map((etapa, indice) => {
       const classe = indice < etapaAtual ? ' done' : (indice === etapaAtual ? ' current' : '');
-      return `<span class="stepper-segment${classe}" title="${escaparHtml(etapa)}"></span>`;
+      const cor = indice <= etapaAtual ? ` style="background:${cores[indice]}"` : '';
+      return `<span class="stepper-segment${classe}"${cor} title="${escaparHtml(etapa)}"></span>`;
     }).join('');
     return `<div class="project-stepper" aria-label="Etapa atual: ${escaparHtml(status)}"><div class="stepper">${segmentos}</div><div class="stepper-caption">${escaparHtml(status || 'Etapa não definida')}</div></div>`;
   }
@@ -1034,187 +1038,267 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
      : 'Recolher histórico';
  }
 
- function abrirDetalheProjeto(id) {
-   const p = projetosGlobais.find(x => x.id === id);
+  function classificarDocBadge(tipoDoc) {
+    const tipo = valorSeguro(tipoDoc).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/ens|viab/.test(tipo)) return { sigla: 'ENS', classe: 'ens' };
+    if (/levant|ldo|topogr/.test(tipo)) return { sigla: 'LDO', classe: 'ldo' };
+    if (/art|rrt/.test(tipo)) return { sigla: 'ART', classe: 'art' };
+    if (/boleto|nf|nota fiscal/.test(tipo)) return { sigla: 'BOL', classe: 'bol' };
+    if (/pag|comprovante|recibo/.test(tipo)) return { sigla: 'PG', classe: 'pg' };
+    if (/memorial|mem/.test(tipo)) return { sigla: 'MEM', classe: 'mem' };
+    return { sigla: 'DOC', classe: 'doc' };
+  }
+
+  function trocarAbaDetalhe(aba) {
+    if (!['visao', 'documentos', 'historico'].includes(aba)) return;
+    detalheAbaAtual = aba;
+    document.querySelectorAll('.detail-tab').forEach(botao => {
+      const ativo = botao.dataset.tab === aba;
+      botao.classList.toggle('active', ativo);
+      botao.setAttribute('aria-selected', ativo ? 'true' : 'false');
+    });
+    document.querySelectorAll('.detail-panel').forEach(painel => {
+      painel.hidden = painel.dataset.panel !== aba;
+    });
+  }
+
+  function filtrarDocsDetalhe(termo) {
+    filtroDocsDetalheAtual = valorSeguro(termo);
+    const busca = filtroDocsDetalheAtual.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    document.querySelectorAll('#detalheConteudo .doc-card[data-doc-search]').forEach(card => {
+      const texto = card.dataset.docSearch || '';
+      card.hidden = !texto.includes(busca);
+    });
+  }
+
+  function copiarTextoRapido(texto, btn) {
+    const valor = valorSeguro(texto);
+    if (!valor) return;
+    copiarTexto(valor, 'Copiado!');
+    if (!btn) return;
+    const tituloAnterior = btn.title;
+    btn.title = 'Copiado';
+    btn.classList.add('copied');
+    window.setTimeout(() => {
+      btn.title = tituloAnterior;
+      btn.classList.remove('copied');
+    }, 1400);
+  }
+
+  function abrirDetalheProjeto(id) {
+    const p = projetosGlobais.find(x => x.id === id);
     if (!p) return;
+    if (detalheProjetoIdAtual !== id) {
+      detalheAbaAtual = 'visao';
+      filtroDocsDetalheAtual = '';
+    }
     detalheProjetoIdAtual = id;
-    const vis = classeVisualStatus(p.status);
-    const optionsStatus = ETAPAS.map(st =>
-      `<option value="${st}" ${st === p.status ? 'selected' : ''}>${st}</option>`
-    ).join('');
 
-    const icoFolder = `<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
-    const icoDoc = `<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>`;
-
+    const idArgumento = argumentoJsSeguro(id);
+    const titulo = obterTituloProjeto(p);
+    const tituloEscapado = escaparHtml(titulo);
+    const endResumo = formatarResumoEnderecoObj(p);
+    const mapsUrl = endResumo ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(endResumo) : '';
+    const whatsUrl = montarUrlWhatsApp(p.contato);
+    const hist = (Array.isArray(p.historico) ? p.historico : []).slice().sort((a, b) => {
+      const timestamp = valor => {
+        const texto = valorSeguro(valor);
+        const br = texto.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+        if (br) return new Date(Number(br[3]), Number(br[2]) - 1, Number(br[1]), Number(br[4] || 0), Number(br[5] || 0)).getTime();
+        const parsed = Date.parse(texto);
+        return isNaN(parsed) ? 0 : parsed;
+      };
+      return timestamp(b.dataHora) - timestamp(a.dataHora);
+    });
+    const arquivos = obterArquivosReaisProjeto(p);
+    const docContrato = p.docContrato || (hist.find(h => h.link && /contrato/i.test(h.tipoDoc || '')) || {}).link || '';
+    const docProcuracao = p.docProcuracao || (hist.find(h => h.link && /procura/i.test(h.tipoDoc || '')) || {}).link || '';
     const area = parseNumBR(p.areaTerreno);
     const toPct = parseNumBR(p.taxaOcupacao);
     const ca = parseNumBR(p.coefAproveitamento);
     const toMaxStr = (!isNaN(area) && !isNaN(toPct)) ? fmtNum(area * (toPct / 100)) : '-';
     const caMaxStr = (!isNaN(area) && !isNaN(ca)) ? fmtNum(area * ca) : '-';
-
-    const endResumo = formatarResumoEnderecoObj(p);
-    const mapsUrl = endResumo ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(endResumo) : '';
-    const whatsUrl = montarUrlWhatsApp(p.contato);
-
-    const hist = Array.isArray(p.historico) ? p.historico : [];
-    const arquivos = obterArquivosReaisProjeto(p);
-    const docContrato = p.docContrato || (hist.find(h => h.link && /contrato/i.test(h.tipoDoc || '')) || {}).link || '';
-    const docProcuracao = p.docProcuracao || (hist.find(h => h.link && /procura/i.test(h.tipoDoc || '')) || {}).link || '';
-    const idArgumento = argumentoJsSeguro(id);
     const areaTerrenoTexto = valorSeguro(p.areaTerreno).replace(/\s*m(?:²|2)\s*/gi, '').trim();
     const areaConstruidaTexto = valorSeguro(p.areaConstruida).replace(/\s*m(?:²|2)\s*/gi, '').trim();
     const taxaOcupacaoTexto = valorSeguro(p.taxaOcupacao).replace(/\s*%\s*/g, '').trim();
-
-    const arquivosHtml = arquivos.length
-      ? arquivos.map(a => `
-          <div class="arquivo-card">
-            <div class="arquivo-info">
-              <strong>${escaparHtml(a.tipoDoc)}${a.protocolo ? ' • ' + escaparHtml(a.protocolo) : ''}</strong>
-              <span>${a.subpasta && a.subpasta !== '-' ? escaparHtml(a.subpasta) + ' • ' : ''}${escaparHtml(a.dataHora)}</span>
-            </div>
-            <a class="btn-link" href="${escaparHref(a.link)}" target="_blank" rel="noopener">${icoDoc} Abrir</a>
-          </div>
-        `).join('')
-      : `<div style="font-size:13px; color:var(--muted);">Nenhum arquivo anexado via app ainda. Use "+ Doc IA" para importar PDFs, consultas de viabilidade, ARTs ou NFs.</div>`;
-
-    const renderizarItemHistorico = h => `
-      <div class="hist-item">
-        <div class="hist-topo">${escaparHtml(h.dataHora)} • ${escaparHtml(h.tipoDoc)}${h.subpasta && h.subpasta !== '-' ? ' (' + escaparHtml(h.subpasta) + ')' : ''}</div>
-        <div class="hist-resumo">${escaparHtml(h.resumo || 'Atualizado.')}${h.refFinanceiro ? ' [' + escaparHtml(h.refFinanceiro) + ']' : ''}</div>
+    const optionsStatus = ETAPAS.map(st =>
+      `<option value="${escaparHtml(st)}" ${st === p.status ? 'selected' : ''}>${escaparHtml(st)}</option>`
+    ).join('');
+    const labelsEtapa = ['Elaboração', 'Pronto', 'Em Análise', 'Pendências', 'Concluído'];
+    const etapaAtual = ETAPAS.indexOf(p.status);
+    const coresEtapa = ['#64748B', '#0369A1', '#F38909', '#DC2626', '#15803D'];
+    const stepper = ETAPAS.map((etapa, indice) => `
+      <div class="detail-step ${indice <= etapaAtual ? 'complete' : ''}">
+        <span class="detail-step-segment" style="${indice <= etapaAtual ? 'background:' + coresEtapa[indice] : ''}"></span>
+        <span>${labelsEtapa[indice]}</span>
       </div>
-    `;
-    const histHtml = hist.length
-      ? hist.length <= 3
-        ? hist.map(renderizarItemHistorico).join('')
-        : `${hist.slice(0, 3).map(renderizarItemHistorico).join('')}
-          <div id="histExtraContainer" style="display:none;">${hist.slice(3).map(renderizarItemHistorico).join('')}</div>
-          <button type="button" class="btn-link btn-expandir-hist" id="btnToggleHist" onclick="alternarHistoricoCompleto(${hist.length})">Ver todo o histórico (${hist.length})</button>`
-      : `<div style="font-size:13px; color:var(--muted);">Sem movimentações registradas ainda.</div>`;
-
-    const tituloEscapado = escaparHtml(obterTituloProjeto(p));
+    `).join('');
+    const renderizarMovimentacao = h => {
+      const badge = classificarDocBadge(h.tipoDoc);
+      return `<article class="timeline-item badge-${badge.classe}">
+        <span class="timeline-dot" aria-hidden="true"></span>
+        <div class="timeline-copy">
+          <div class="timeline-meta">${escaparHtml(h.dataHora || 'Data não informada')} <span class="timeline-type">${escaparHtml(h.tipoDoc || 'Atualização')}</span>${h.subpasta && h.subpasta !== '-' ? ` <span>• ${escaparHtml(h.subpasta)}</span>` : ''}</div>
+          <div class="timeline-summary">${escaparHtml(h.resumo || 'Atualizado.')}${h.refFinanceiro ? ` [${escaparHtml(h.refFinanceiro)}]` : ''}</div>
+        </div>
+      </article>`;
+    };
+    const icoAbrirDoc = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M10 14 21 3M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>';
+    const renderizarArquivo = a => {
+      const badge = classificarDocBadge(a.tipoDoc);
+      const busca = `${a.tipoDoc || ''} ${a.protocolo || ''} ${a.subpasta || ''} ${a.dataHora || ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      return `<article class="doc-card" data-doc-search="${escaparHtml(busca)}">
+        <span class="doc-type-icon badge-${badge.classe}">${badge.sigla}</span>
+        <div class="doc-card-copy">
+          <strong>${escaparHtml(a.tipoDoc || 'Documento')}${a.protocolo ? ` • ${escaparHtml(a.protocolo)}` : ''}</strong>
+          <span>${a.subpasta && a.subpasta !== '-' ? `<span class="doc-folder-tag">${escaparHtml(a.subpasta)}</span> ` : ''}${escaparHtml(a.dataHora || '')}</span>
+        </div>
+        <a class="doc-open" href="${escaparHref(a.link)}" target="_blank" rel="noopener" aria-label="Abrir ${escaparHtml(a.tipoDoc || 'documento')}" title="Abrir documento">${icoAbrirDoc}</a>
+      </article>`;
+    };
+    const vencido = (() => {
+      const partes = valorSeguro(p.prazo).split('/');
+      if (partes.length !== 3) return false;
+      const data = new Date(Number(partes[2]), Number(partes[1]) - 1, Number(partes[0]));
+      if (isNaN(data.getTime())) return false;
+      data.setHours(0, 0, 0, 0);
+      const hoje = new Date();
+      hoje.setHours(0, 0, 0, 0);
+      return data < hoje;
+    })();
+    const responsavel = valorSeguro(p.contatoResponsavel || p.responsavel);
+    const cliente = valorSeguro(p.cliente || p.contratante);
+    const pessoa = p.tipoPessoa === 'PJ' ? `Pessoa Jurídica${p.razaoSocial ? ' • ' + escaparHtml(p.razaoSocial) : ''}${p.cnpj ? ' • CNPJ ' + escaparHtml(p.cnpj) : ''}` : `Pessoa Física${p.cpf ? ' • CPF ' + escaparHtml(p.cpf) : ''}`;
+    const dadosPartes = [
+      ['Cliente', cliente],
+      ['Identificação', pessoa],
+      ['Empreendimento', p.empreendimento],
+      ['Parceiro', p.parceiro],
+      ...(responsavel && normalizarIdentificador(responsavel) !== normalizarIdentificador(cliente) ? [['Responsável', responsavel]] : []),
+      ['Contato', p.contato]
+    ].filter(([, valor]) => valor).map(([rotulo, valor]) => `<div class="dl-item"><dt>${escaparHtml(rotulo)}</dt><dd>${escaparHtml(valor)}</dd></div>`).join('');
+    const movimentosRecentes = hist.slice(0, 2).map(renderizarMovimentacao).join('');
+    const movimentoHtml = hist.length
+      ? `<div class="timeline">${movimentosRecentes}</div><button type="button" class="detail-inline-link" onclick="trocarAbaDetalhe('historico')">Ver histórico completo (${hist.length})</button>`
+      : '<p class="detail-empty">Sem movimentações registradas.</p>';
+    const arquivosHtml = arquivos.length
+      ? arquivos.map(renderizarArquivo).join('')
+      : '<p class="detail-empty">Nenhum documento anexado. Use “Doc IA” para importar documentos.</p>';
+    const icoFolder = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+    const icoSync = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg>';
+    const enderecoImovel = [
+      valorSeguro(p.lote) ? `Lote ${valorSeguro(p.lote)}` : '',
+      valorSeguro(p.quadra) ? `Quadra ${valorSeguro(p.quadra)}` : '',
+      valorSeguro(p.imobiliaria) ? `Inscrição ${valorSeguro(p.imobiliaria)}` : ''
+    ].filter(Boolean).join(' • ');
+    const chipsAreas = [
+      areaTerrenoTexto ? `${areaTerrenoTexto} m² terreno` : '',
+      areaConstruidaTexto ? `${areaConstruidaTexto} m² construída` : '',
+      taxaOcupacaoTexto ? `TO ${taxaOcupacaoTexto}%` : '',
+      p.coefAproveitamento ? `CA ${escaparHtml(p.coefAproveitamento)}` : '',
+      toMaxStr !== '-' ? `TO máx. ${toMaxStr} m²` : '',
+      caMaxStr !== '-' ? `CA máx. ${caMaxStr} m²` : ''
+    ].filter(Boolean);
+    const acoes = `
+      ${p.pastaDrive ? `<a class="detail-action" href="${escaparHref(p.pastaDrive)}" target="_blank" rel="noopener">${icoFolder} Pasta Drive</a>` : ''}
+      <button type="button" class="detail-action" onclick="sincronizarProjetoEspecifico(${idArgumento}, this)">${icoSync} Sincronizar</button>
+      <button type="button" class="detail-action" onclick="iniciarImportacaoIA(${idArgumento})">+ Doc IA</button>
+      <button type="button" class="detail-action" onclick="copiarResumoWhatsApp(${idArgumento})">Copiar WhatsApp</button>
+      ${whatsUrl ? `<a class="detail-action" href="${escaparHref(whatsUrl)}" target="_blank" rel="noopener">Chamar no Whats</a>` : ''}
+      ${mapsUrl ? `<a class="detail-action" href="${escaparHref(mapsUrl)}" target="_blank" rel="noopener">Google Maps</a>` : ''}`;
 
     document.getElementById('detalheConteudo').innerHTML = `
-      <div class="trello-header">
-        <div>
-          <div class="trello-title" id="detalheTituloView" style="cursor:pointer;" title="Clique para editar o título" onclick="ativarEdicaoTituloInline()">
-            ${escaparHtml(obterTituloProjeto(p))}
+      <div class="detail-sticky">
+        <header class="detail-header">
+          <span class="detail-type-icon">${iconeTipoEmpreendimento(p.empreendimento)}</span>
+          <div class="detail-heading">
+           <div class="detail-title-row">
+             <div class="detail-title" id="detalheTituloView" title="Clique para editar o título" onclick="ativarEdicaoTituloInline()">${tituloEscapado}</div>
+             <div id="detalheTituloEditWrap" class="detail-title-edit" style="display:none">
+               <input type="text" id="detalheTituloInput" value="${tituloEscapado}" aria-label="Título do projeto">
+               <button type="button" class="detail-action" onclick="salvarTituloInline(${idArgumento})">Salvar</button>
+               <button type="button" class="detail-action" onclick="cancelarEdicaoTituloInline()">Cancelar</button>
+             </div>
+           </div>
+           <div class="detail-subtitle">${[valorSeguro(p.orgao), valorSeguro(p.escopo), valorSeguro(p.parceiro)].filter(Boolean).map(escaparHtml).join(' • ') || 'Projeto Arka'}</div>
           </div>
-          <div id="detalheTituloEditWrap" style="display:none; margin-top:4px; gap:6px; align-items:center;">
-            <input type="text" id="detalheTituloInput" value="${tituloEscapado}" style="padding:7px 10px; border:1px solid var(--orange); border-radius:8px; font-size:15px; font-weight:700; color:var(--navy); width:240px;">
-            <button type="button" class="btn-mini" style="background:var(--orange); color:#fff; border-color:var(--orange);" onclick="salvarTituloInline(${idArgumento})">Salvar</button>
-            <button type="button" class="btn-mini" onclick="cancelarEdicaoTituloInline()">Cancelar</button>
+          <select class="detail-status ${classeVisualStatus(p.status).badge}" aria-label="Alterar etapa" onchange="mudarStatusRapido(${idArgumento}, this.value)">${optionsStatus}</select>
+          <button type="button" class="detail-close" aria-label="Fechar" onclick="fecharModal('modalDetalhe')">×</button>
+        </header>
+        <div class="detail-stepper" aria-label="Etapa atual: ${escaparHtml(p.status || 'não definida')}">${stepper}</div>
+        <div class="detail-actions" aria-label="Ações rápidas">${acoes}</div>
+        <nav class="detail-tabs" role="tablist" aria-label="Detalhes do projeto">
+          <button type="button" class="detail-tab" role="tab" data-tab="visao" onclick="trocarAbaDetalhe('visao')">Visão Geral</button>
+          <button type="button" class="detail-tab" role="tab" data-tab="documentos" onclick="trocarAbaDetalhe('documentos')">Documentos (${arquivos.length})</button>
+          <button type="button" class="detail-tab" role="tab" data-tab="historico" onclick="trocarAbaDetalhe('historico')">Histórico (${hist.length})</button>
+        </nav>
+      </div>
+      <main class="detail-body">
+        <section class="detail-panel" role="tabpanel" data-panel="visao">
+          <div class="detail-mini-kpis">
+           <div class="detail-mini-kpi"><small>Int. Arka</small><strong>${escaparHtml(p.protocoloInterno || '-')}</strong></div>
+           <div class="detail-mini-kpi"><small>Prefeitura</small><strong>${escaparHtml(p.protocolo || 'Não informado')}</strong>${p.protocolo ? `<button type="button" class="detail-copy" onclick="copiarProtocoloProjeto(${idArgumento})" title="Copiar protocolo" aria-label="Copiar protocolo">⧉</button>` : ''}</div>
+           <div class="detail-mini-kpi"><small>ART</small><strong>${escaparHtml(p.art || 'Não informada')}</strong>${p.art ? `<button type="button" class="detail-copy" data-copy-text="${escaparHtml(p.art)}" onclick="copiarTextoRapido(this.dataset.copyText, this)" title="Copiar ART" aria-label="Copiar ART">⧉</button>` : ''}</div>
+           <div class="detail-mini-kpi ${vencido ? 'overdue' : ''}"><small>Prazo</small><strong>${escaparHtml(p.prazo || 'Não informado')}</strong></div>
           </div>
-          <div class="trello-sub">${p.codigoPasta ? 'Pasta: ' + escaparHtml(p.codigoPasta) + ' • ' : ''}${escaparHtml(p.orgao || '')}${p.escopo ? ' • ' + escaparHtml(p.escopo) : ''}</div>
-          ${p.parceiro ? `<span class="tag-parceiro">${escaparHtml(p.parceiro)}</span>` : ''}
+          <section class="detail-section">
+           <h3>Resumo</h3>
+           <div class="detail-summary">${escaparHtml(p.resumo || 'Nenhuma observação registrada.')}</div>
+          </section>
+          <section class="detail-section">
+           <h3>Partes e Identificação</h3>
+           <dl class="detail-dl">${dadosPartes || '<div class="dl-item"><dt>Dados</dt><dd>Não informados</dd></div>'}</dl>
+          </section>
+          <section class="detail-section">
+           <h3>Imóvel e Parâmetros</h3>
+           <div class="detail-address">
+             <div><small>Endereço</small><strong>${escaparHtml(endResumo || 'Não informado')}</strong></div>
+             <div class="detail-address-actions">
+               ${endResumo ? `<button type="button" class="detail-action" onclick="copiarEnderecoProjeto(${idArgumento})">Copiar</button>` : ''}
+               ${mapsUrl ? `<a class="detail-action" href="${escaparHref(mapsUrl)}" target="_blank" rel="noopener">Abrir Maps</a>` : ''}
+             </div>
+           </div>
+           ${enderecoImovel ? `<p class="detail-property-id">${escaparHtml(enderecoImovel)}</p>` : ''}
+           ${chipsAreas.length ? `<div class="detail-chips">${chipsAreas.map(chip => `<span>${chip}</span>`).join('')}</div>` : '<p class="detail-empty">Parâmetros do imóvel não informados.</p>'}
+          </section>
+          <section class="detail-section">
+           <div class="detail-section-heading"><h3>Movimentações recentes</h3><button type="button" class="detail-inline-link" onclick="trocarAbaDetalhe('historico')">Ver todas</button></div>
+           ${movimentoHtml}
+          </section>
+        </section>
+        <section class="detail-panel" role="tabpanel" data-panel="documentos" hidden>
+          <div class="detail-doc-models">
+           <article class="detail-model-card">
+             <h3>Contrato</h3><span>${p.tipoPessoa === 'PJ' ? 'Pessoa Jurídica (PJ)' : 'Pessoa Física (PF)'}</span>
+             <div>${docContrato ? `<a class="detail-action" href="${escaparHref(docContrato)}" target="_blank" rel="noopener">Abrir Contrato</a>` : ''}<button type="button" class="detail-action" onclick="gerarDocumentoModeloDocs(${idArgumento}, 'Contrato')">Gerar Contrato</button></div>
+           </article>
+           <article class="detail-model-card">
+             <h3>Procuração</h3><span>${p.tipoPessoa === 'PJ' ? 'Pessoa Jurídica (PJ)' : 'Pessoa Física (PF)'}</span>
+             <div>${docProcuracao ? `<a class="detail-action" href="${escaparHref(docProcuracao)}" target="_blank" rel="noopener">Abrir Procuração</a>` : ''}<button type="button" class="detail-action" onclick="gerarDocumentoModeloDocs(${idArgumento}, 'Procuração')">Gerar Procuração</button></div>
+           </article>
+          </div>
+          <div class="detail-doc-links">
+           ${p.docProtocolo ? `<a class="detail-action" href="${escaparHref(p.docProtocolo)}" target="_blank" rel="noopener">Último Protocolo / Parecer</a>` : ''}
+           ${p.docEntrega ? `<a class="detail-action" href="${escaparHref(p.docEntrega)}" target="_blank" rel="noopener">Prancha / ART Vigente</a>` : ''}
+          </div>
+          <label class="detail-doc-filter"><span>Filtrar documentos</span><input type="search" value="${escaparHtml(filtroDocsDetalheAtual)}" placeholder="Nome, tipo ou subpasta" oninput="filtrarDocsDetalhe(this.value)"></label>
+          <div class="detail-doc-grid">${arquivosHtml}</div>
+        </section>
+        <section class="detail-panel" role="tabpanel" data-panel="historico" hidden>
+          ${hist.length ? `<div class="timeline timeline-full">${hist.map(renderizarMovimentacao).join('')}</div>` : '<p class="detail-empty">Sem movimentações registradas.</p>'}
+        </section>
+      </main>
+      <footer class="detail-footer">
+        <button type="button" class="detail-action" onclick="fecharModal('modalDetalhe'); abrirModalProjeto(${idArgumento})">Editar Dados</button>
+        <div class="detail-footer-right">
+          <button type="button" class="detail-delete" onclick="fecharModal('modalDetalhe'); excluirProjeto(${idArgumento})">Excluir</button>
+          <button type="button" class="detail-action" onclick="fecharModal('modalDetalhe')">Fechar</button>
         </div>
-        <button class="btn-close-x" onclick="fecharModal('modalDetalhe')">×</button>
-      </div>
-
-      <div class="trello-section">
-        <div class="trello-sec-title">Etapa e Ações Rápidas</div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-           <select class="status-select ${vis.badge}" onchange="mudarStatusRapido(${idArgumento}, this.value)">
-             ${optionsStatus}
-           </select>
-           ${p.pastaDrive ? `<a class="btn-link" href="${escaparHref(p.pastaDrive)}" target="_blank" rel="noopener">${icoFolder} Pasta Drive</a>` : ''}
-           <button class="btn-link" onclick="event.stopPropagation(); sincronizarProjetoEspecifico(${idArgumento}, this)"><svg class="ico-sync-btn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg>Sincronizar Pasta</button>
-          <button class="btn-link ia-btn" onclick="iniciarImportacaoIA(${idArgumento})">+ Doc IA</button>
-          <button class="btn-link" onclick="copiarResumoWhatsApp(${idArgumento})">Copiar WhatsApp</button>
-          ${whatsUrl ? `<a class="btn-link whats-btn" href="${escaparHref(whatsUrl)}" target="_blank" rel="noopener">Chamar no Whats</a>` : ''}
-          ${mapsUrl ? `<a class="btn-link" href="${escaparHref(mapsUrl)}" target="_blank" rel="noopener">Google Maps</a>` : ''}
-        </div>
-      </div>
-
-      <div class="trello-section">
-        <div class="trello-sec-title">Protocolos, Responsável, ART e Imóvel</div>
-        <div class="trello-grid">
-          <div class="trello-box">
-            <small>Protocolo Interno Arka</small>
-            <strong>${escaparHtml(p.protocoloInterno || '-')}</strong>
-          </div>
-          <div class="trello-box">
-            <small>Protocolo Prefeitura</small>
-            <strong>${p.protocolo ? `<span style="cursor:pointer;" onclick="copiarProtocoloProjeto(${idArgumento})">${escaparHtml(p.protocolo)} (copiar)</span>` : 'Não informado'}</strong>
-          </div>
-          <div class="trello-box">
-            <small>Cliente</small>
-            <strong>${escaparHtml(p.cliente || '-')}</strong>
-          </div>
-          <div class="trello-box">
-            <small>Empreendimento / Parceiro</small>
-            <strong>${[p.empreendimento, p.parceiro].filter(Boolean).map(escaparHtml).join(' • ') || '-'}</strong>
-          </div>
-          <div class="trello-box">
-            <small>Contato / Responsável</small>
-            <strong>${escaparHtml(p.contatoResponsavel || p.responsavel) || '-'}</strong>
-          </div>
-          <div class="trello-box">
-            <small>ART</small>
-            <strong>${escaparHtml(p.art) || '-'}</strong>
-          </div>
-          <div class="trello-box">
-            <small>Contato / Prazo</small>
-            <strong>${[p.contato ? escaparHtml(p.contato) : '', p.prazo ? 'Prazo: ' + escaparHtml(p.prazo) : ''].filter(Boolean).join(' • ') || '-'}</strong>
-          </div>
-          <div class="trello-box">
-            <small>Endereço Completo</small>
-            <strong>${endResumo ? `<span style="cursor:pointer;" onclick="copiarEnderecoProjeto(${idArgumento})">${escaparHtml(endResumo)}</span>` : '-'}</strong>
-          </div>
-          <div class="trello-box">
-            <small>Lote / Quadra / Inscrição Imobiliária</small>
-            <strong>${[p.lote ? 'Lt ' + escaparHtml(p.lote) : '', p.quadra ? 'Qd ' + escaparHtml(p.quadra) : '', escaparHtml(p.imobiliaria)].filter(Boolean).join(' • ') || '-'}</strong>
-          </div>
-          <div class="trello-box">
-            <small>Área Terreno / Área Construída / TO / CA</small>
-            <strong>${[areaTerrenoTexto ? escaparHtml(areaTerrenoTexto) + ' m² terreno' : '', areaConstruidaTexto ? escaparHtml(areaConstruidaTexto) + ' m² construída' : '', taxaOcupacaoTexto ? 'TO ' + escaparHtml(taxaOcupacaoTexto) + '%' : '', p.coefAproveitamento ? 'CA ' + escaparHtml(p.coefAproveitamento) : ''].filter(Boolean).join(' • ') || '-'}</strong>
-          </div>
-          <div class="trello-box">
-            <small>Índices Máximos (TO / CA)</small>
-            <strong>TO: ${toMaxStr} | CA: ${caMaxStr}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="trello-section">
-        <div class="trello-sec-title">Resumo / Última Movimentação</div>
-        <div class="proj-resumo">${escaparHtml(p.resumo || 'Nenhuma observação registrada.')}</div>
-      </div>
-
-      <div class="trello-section">
-        <div class="trello-sec-title">Documentos do Projeto (${arquivos.length})</div>
-        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-          ${p.docProtocolo ? `<a class="btn-link" href="${escaparHref(p.docProtocolo)}" target="_blank" rel="noopener">${icoDoc} Último Protocolo/Parecer</a>` : ''}
-          ${p.docEntrega ? `<a class="btn-link" href="${escaparHref(p.docEntrega)}" target="_blank" rel="noopener">${icoDoc} Prancha / ART Vigente</a>` : ''}
-        </div>
-        <div class="docs-modelo">
-          <div class="docs-modelo-titulo">Contrato e Procuração</div>
-          <div class="docs-modelo-acoes">
-            <span class="tag-parceiro">${p.tipoPessoa === 'PJ' ? 'Pessoa Jurídica (PJ)' : 'Pessoa Física (PF)'}</span>
-            <button type="button" class="btn-link" onclick="gerarDocumentoModeloDocs(${idArgumento}, 'Contrato')">Gerar Contrato</button>
-            <button type="button" class="btn-link" onclick="gerarDocumentoModeloDocs(${idArgumento}, 'Procuração')">Gerar Procuração</button>
-            ${docContrato ? `<a class="btn-link" href="${escaparHref(docContrato)}" target="_blank" rel="noopener">${icoDoc} Abrir Contrato</a>` : ''}
-            ${docProcuracao ? `<a class="btn-link" href="${escaparHref(docProcuracao)}" target="_blank" rel="noopener">${icoDoc} Abrir Procuração</a>` : ''}
-          </div>
-          ${!docContrato && !docProcuracao ? '<small class="docs-modelo-vazio">Nenhum modelo gerado para este projeto.</small>' : ''}
-        </div>
-        ${arquivosHtml}
-      </div>
-
-      <div class="trello-section">
-        <div class="trello-sec-title">Histórico Cronológico</div>
-        ${histHtml}
-      </div>
-
-      <div class="trello-footer">
-        <div style="display:flex; gap:8px;">
-          <button class="btn-link" onclick="fecharModal('modalDetalhe'); abrirModalProjeto(${idArgumento})">Editar Dados</button>
-          <button class="btn-danger-pill" onclick="fecharModal('modalDetalhe'); excluirProjeto(${idArgumento})">Excluir</button>
-        </div>
-        <button class="btn-link" onclick="fecharModal('modalDetalhe')">Fechar</button>
-      </div>
+      </footer>
     `;
 
     document.getElementById('modalDetalhe').classList.add('open');
+    trocarAbaDetalhe(detalheAbaAtual);
   }
 
   async function gerarDocumentoModeloDocs(id, tipoDocumento) {
