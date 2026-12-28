@@ -21,6 +21,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
   let projetosGlobais = [];
   let proximoProtInternoServidor = '';
   let abaAtual = 'Ativos';
+  let modoVisualizacao = 'cards';
   let hintProjetoId = '';
   let arquivoPendenteIA = null;
   let editandoId = '';
@@ -758,11 +759,29 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
 
   function mudarAba(aba) {
     abaAtual = aba;
-    document.getElementById('tabAtivos').classList.toggle('active', aba === 'Ativos');
-    document.getElementById('tabElaboracao').classList.toggle('active', aba === 'Em Elaboração');
-    document.getElementById('tabAnalise').classList.toggle('active', aba === 'Em Análise');
-    document.getElementById('tabPendencias').classList.toggle('active', aba === 'Com Pendências');
-    document.getElementById('tabConcluidos').classList.toggle('active', aba === 'Aprovado / Concluído');
+    const abas = [
+      ['tabAtivos', 'Ativos'],
+      ['tabElaboracao', 'Em Elaboração'],
+      ['tabAnalise', 'Em Análise'],
+      ['tabPendencias', 'Com Pendências'],
+      ['tabConcluidos', 'Aprovado / Concluído']
+    ];
+    abas.forEach(([id, valor]) => {
+      const ativo = aba === valor;
+      const botao = document.getElementById(id);
+      botao.classList.toggle('active', ativo);
+      botao.setAttribute('aria-pressed', String(ativo));
+    });
+    renderizar();
+  }
+
+  function mudarModo(m) {
+    if (m !== 'cards' && m !== 'kanban') return;
+    modoVisualizacao = m;
+    document.getElementById('btnViewCards').classList.toggle('active', m === 'cards');
+    document.getElementById('btnViewKanban').classList.toggle('active', m === 'kanban');
+    document.getElementById('btnViewCards').setAttribute('aria-pressed', String(m === 'cards'));
+    document.getElementById('btnViewKanban').setAttribute('aria-pressed', String(m === 'kanban'));
     renderizar();
   }
 
@@ -841,6 +860,40 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     return { card: 'st-elaboracao', badge: 'b-elaboracao' };
   }
 
+  function iconeTipoEmpreendimento(tipo) {
+    const texto = valorSeguro(tipo).toLowerCase();
+    if (texto.includes('comercial') || texto.includes('multifamiliar')) {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5l8-2v18M12 9h8v12M8 7v1M8 11v1M8 15v1M16 13v1M16 17v1M2 21h20"/></svg>';
+    }
+    if (texto.includes('reforma')) {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 7 3-3a4 4 0 0 1 0 6l-9 9a3 3 0 0 1-4-4l9-9M5 19l-2 2M14 4l6 6"/></svg>';
+    }
+    if (texto.includes('studio') || texto.includes('kitnet')) {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5l8-2 8 2v16M2 21h20M8 8h2M14 8h2M8 12h2M14 12h2M10 21v-5h4v5"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7"/></svg>';
+  }
+
+  function renderStepperProjeto(status) {
+    const etapaAtual = ETAPAS.indexOf(status);
+    const segmentos = ETAPAS.map((etapa, indice) => {
+      const classe = indice < etapaAtual ? ' done' : (indice === etapaAtual ? ' current' : '');
+      return `<span class="stepper-segment${classe}" title="${escaparHtml(etapa)}"></span>`;
+    }).join('');
+    return `<div class="project-stepper" aria-label="Etapa atual: ${escaparHtml(status)}"><div class="stepper">${segmentos}</div><div class="stepper-caption">${escaparHtml(status || 'Etapa não definida')}</div></div>`;
+  }
+
+  function renderBarraStatus() {
+    const total = projetosGlobais.length;
+    const cores = ['#64748B', '#0369A1', '#F38909', '#DC2626', '#15803D'];
+    const segmentos = ETAPAS.map((etapa, indice) => {
+      const quantidade = projetosGlobais.filter(p => p.status === etapa).length;
+      const largura = total ? (quantidade / total) * 100 : 0;
+      return `<span class="status-bar-segment" style="width:${largura}%;background:${cores[indice]}" title="${escaparHtml(etapa)}: ${quantidade}" aria-label="${escaparHtml(etapa)}: ${quantidade}"></span>`;
+    }).join('');
+    document.getElementById('statusBar').innerHTML = segmentos;
+  }
+
   function renderizar() {
     atualizarListaParceiros();
     const orgao = document.getElementById('filtroOrgao').value;
@@ -848,15 +901,18 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     const busca = document.getElementById('campoBusca').value.toLowerCase().trim();
 
     document.getElementById('kpiAtivos').textContent = projetosGlobais.filter(p => p.status !== 'Aprovado / Concluído').length;
+    document.getElementById('kpiElaboracao').textContent = projetosGlobais.filter(p => p.status === 'Em Elaboração' || p.status === 'Pronto p/ Protocolo').length;
     document.getElementById('kpiPendencias').textContent = projetosGlobais.filter(p => p.status === 'Com Pendências').length;
     document.getElementById('kpiAnalise').textContent = projetosGlobais.filter(p => p.status === 'Em Análise').length;
     document.getElementById('kpiConcluidos').textContent = projetosGlobais.filter(p => p.status === 'Aprovado / Concluído').length;
+    renderBarraStatus();
 
     const lista = projetosGlobais.filter(p => {
       if (orgao !== 'Todos' && p.orgao !== orgao) return false;
       if (parceiro !== 'Todos' && normalizarIdentificador(p.parceiro) !== normalizarIdentificador(parceiro)) return false;
       if (abaAtual === 'Ativos' && p.status === 'Aprovado / Concluído') return false;
-      if (abaAtual !== 'Ativos' && p.status !== abaAtual) return false;
+      if (abaAtual === 'Em Elaboração' && p.status !== 'Em Elaboração' && p.status !== 'Pronto p/ Protocolo') return false;
+      if (abaAtual !== 'Ativos' && abaAtual !== 'Em Elaboração' && p.status !== abaAtual) return false;
       if (busca) {
         const endTxt = formatarResumoEnderecoObj(p);
         const alvo = `${p.codigoPasta} ${p.titulo} ${p.protocoloInterno} ${p.responsavel} ${p.contato} ${p.art} ${p.cliente} ${p.empreendimento} ${p.parceiro} ${p.protocolo} ${p.escopo} ${endTxt} ${p.resumo} ${p.orgao} ${p.status}`.toLowerCase();
@@ -866,88 +922,103 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     });
 
     const container = document.getElementById('lista');
+    const resumoContagem = document.getElementById('resumoContagem');
+    resumoContagem.textContent = `${lista.length} ${lista.length === 1 ? 'projeto encontrado' : 'projetos encontrados'}`;
+    container.className = modoVisualizacao === 'kanban' ? 'kanban-board' : 'cards-grid';
+
     if (!lista.length) {
       container.innerHTML = `<div class="vazio">Nenhum projeto encontrado para este filtro.</div>`;
       return;
     }
 
-    const icoFolder = `<svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
+    const icoFolder = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+    const icoDoc = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15h6"/></svg>';
+    const icoWhats = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.1A8.5 8.5 0 1 1 20 11.5Z"/><path d="M8 8.5c.5 2.4 2.3 4.2 4.7 4.8l1.2-1.2 2 1c-.2 1.2-1.2 1.8-2.4 1.8-3.5-.3-6.7-3.4-6.8-6.6 0-1.2.7-2.1 1.8-2.3l1 2z"/></svg>';
 
-    container.innerHTML = lista.map(p => {
+    const renderCard = p => {
       const vis = classeVisualStatus(p.status);
       const optionsStatus = ETAPAS.map(st =>
-        `<option value="${st}" ${st === p.status ? 'selected' : ''}>${st}</option>`
+        `<option value="${escaparHtml(st)}" ${st === p.status ? 'selected' : ''}>${escaparHtml(st)}</option>`
       ).join('');
 
       const protoRef = p.protocolo || p.protocoloInterno || '';
       const idArgumento = argumentoJsSeguro(p.id);
       const chipProto = protoRef
-        ? `<span class="chip-proto" onclick="event.stopPropagation(); copiarProtocoloProjeto(${idArgumento})" title="Toque para copiar">${escaparHtml(protoRef)}</span>`
+        ? `<button type="button" class="chip-proto" onclick="event.stopPropagation(); copiarProtocoloProjeto(${idArgumento})" title="Toque para copiar">${escaparHtml(protoRef)}</button>`
         : `<span class="chip-meta">Sem protocolo</span>`;
 
       const urgente = p.status !== 'Aprovado / Concluído' && prazoProximoOuVencido(p.prazo);
       const prazoHtml = p.prazo
-        ? `<span class="${urgente ? 'chip-prazo-alerta' : 'chip-meta'}">Prazo: ${escaparHtml(p.prazo)}</span>`
+        ? `<span class="${urgente ? 'chip-prazo-alerta' : 'chip-meta'}">Prazo ${escaparHtml(p.prazo)}</span>`
         : '';
 
-      const resumoHtml = p.resumo ? `<div class="proj-resumo">${escaparHtml(p.resumo)}</div>` : '';
       const dataSync = formatarDataSync(p);
       const tituloSync = p.pastaDrive
         ? (dataSync ? 'Sincronizado • ' + dataSync : 'Sincronizado')
         : 'Apenas local / Sem pasta no Drive';
       const tituloSyncEscapado = escaparHtml(tituloSync);
-      const iconeSync = p.pastaDrive
-        ? `<span class="sync-wrap" title="${tituloSyncEscapado}" aria-label="${tituloSyncEscapado}"><svg class="ico-sync ok" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${tituloSyncEscapado}</title><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h14a3 3 0 0 0 1-.8Z"/></svg></span>`
-        : `<span class="sync-wrap" title="${tituloSyncEscapado}" aria-label="${tituloSyncEscapado}"><svg class="ico-sync off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>${tituloSyncEscapado}</title><path d="M20 16.2A4.5 4.5 0 0 0 18 7.5h-1.3A6 6 0 1 0 5 17h10"/><path d="m16 16 5 5m0-5-5 5"/></svg></span>`;
+      const iconeSync = `<span class="sync-dot ${p.pastaDrive ? 'ok' : 'off'}" title="${tituloSyncEscapado}" aria-label="${tituloSyncEscapado}"></span>`;
       const botaoSyncProjeto = `<button class="btn-sync-projeto" type="button" title="Sincronizar este projeto" aria-label="Sincronizar este projeto" onclick="event.stopPropagation(); sincronizarProjetoEspecifico(${idArgumento}, this)"><svg class="ico-sync-btn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>`;
-      const empreendimentoLimpo = valorSeguro(p.empreendimento).replace(/^(?:\d{6}\s*-?\s*)+/i, '').trim();
-      const codigoPastaLimpo = valorSeguro(p.codigoPasta).replace(/^(?:\d{6}\s*-?\s*)+/i, '').trim();
-      const subLinha = [
-        p.orgao,
-        p.protocoloInterno ? 'Int. ' + p.protocoloInterno : '',
-        empreendimentoLimpo,
-        p.escopo,
-        codigoPastaLimpo
-      ].filter(Boolean).join(' • ');
+      const subLinha = [valorSeguro(p.orgao), valorSeguro(p.bairro), p.protocoloInterno ? 'Int. ' + valorSeguro(p.protocoloInterno) : ''].filter(Boolean).join(' • ');
 
       const btnPasta = p.pastaDrive
-        ? `<a class="btn-link" href="${escaparHref(p.pastaDrive)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${icoFolder} Pasta</a>`
-        : `<button class="btn-link" onclick="event.stopPropagation(); abrirModalProjeto(${idArgumento})">${icoFolder} Vincular Pasta</button>`;
+        ? `<a class="card-action-button" href="${escaparHref(p.pastaDrive)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir pasta no Drive" aria-label="Abrir pasta no Drive">${icoFolder}</a>`
+        : `<button type="button" class="card-action-button" onclick="event.stopPropagation(); abrirModalProjeto(${idArgumento})" title="Vincular pasta" aria-label="Vincular pasta">${icoFolder}</button>`;
 
       const whatsUrl = montarUrlWhatsApp(p.contato);
       const btnWhats = whatsUrl
-        ? `<a class="btn-link whats-btn" href="${escaparHref(whatsUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>`
+        ? `<a class="card-action-button whats-btn" href="${escaparHref(whatsUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir WhatsApp" aria-label="Abrir WhatsApp">${icoWhats}</a>`
         : '';
 
       const qtdDocs = obterArquivosReaisProjeto(p).length;
-      const hintDocs = qtdDocs > 0 ? `${qtdDocs} arquivo(s) • Toque p/ abrir` : 'Toque p/ abrir ficha';
+      const hintDocs = qtdDocs > 0 ? `${qtdDocs} arquivo(s)` : 'Abrir ficha';
 
       return `
         <article class="card-proj ${vis.card}" onclick="abrirDetalheProjeto(${idArgumento})">
           <div class="proj-top">
-            <div>
+            <div class="proj-heading">
+              <span class="type-badge">${iconeTipoEmpreendimento(p.empreendimento)}</span>
+              <div class="proj-heading-copy">
               <div class="proj-titulo">${escaparHtml(obterTituloProjeto(p))}${iconeSync}${botaoSyncProjeto}</div>
               <div class="proj-sub">${escaparHtml(subLinha)}</div>
+              </div>
             </div>
-            <select class="status-select ${vis.badge}" onclick="event.stopPropagation()" onchange="mudarStatusRapido(${idArgumento}, this.value)">
+            <select class="status-select ${vis.badge}" aria-label="Alterar etapa" onclick="event.stopPropagation()" onchange="mudarStatusRapido(${idArgumento}, this.value)">
               ${optionsStatus}
             </select>
           </div>
+          ${renderStepperProjeto(p.status)}
           <div class="proj-info">
             ${chipProto}
             ${prazoHtml}
             ${p.parceiro ? `<span class="tag-parceiro">${escaparHtml(p.parceiro)}</span>` : ''}
           </div>
-          ${resumoHtml}
-          <div class="proj-links">
-            <div class="links-esq">
+          ${p.resumo ? `<div class="proj-resumo">${escaparHtml(p.resumo)}</div>` : ''}
+          <div class="card-foot">
+            <div class="card-actions">
               ${btnPasta}
-              <button class="btn-link ia-btn" onclick="event.stopPropagation(); iniciarImportacaoIA(${idArgumento})">+ Doc IA</button>
+              <button type="button" class="card-action-button ia-btn" onclick="event.stopPropagation(); iniciarImportacaoIA(${idArgumento})" title="Importar documento com IA" aria-label="Importar documento com IA">${icoDoc}</button>
               ${btnWhats}
             </div>
             <span class="hint-abrir">${hintDocs}</span>
           </div>
         </article>`;
+    };
+
+    if (modoVisualizacao === 'cards') {
+      container.innerHTML = lista.map(renderCard).join('');
+      return;
+    }
+
+    container.innerHTML = ETAPAS.map(etapa => {
+      const projetosEtapa = lista.filter(p => p.status === etapa);
+      return `<section class="kanban-column">
+        <div class="kanban-column-head">
+          <h3 class="kanban-column-title">${escaparHtml(etapa)}</h3>
+          <span class="kanban-column-count">${projetosEtapa.length}</span>
+        </div>
+        <div class="kanban-column-list">${projetosEtapa.map(renderCard).join('')}</div>
+      </section>`;
     }).join('');
   }
 

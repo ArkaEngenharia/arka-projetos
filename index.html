@@ -12,15 +12,17 @@
   <meta name="theme-color" content="#0E1927">
   <link rel="apple-touch-icon" href="logo.png">
   <link rel="icon" type="image/png" href="logo.png">
-
-  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <div id="pinScreen">
   <div class="pin-card">
-    <div class="pin-logo">ARKA PROJETOS</div>
+    <img src="logo.png" class="pin-logo-img" alt="Arka Engenharia">
+    <div class="pin-logo">ARKA <span>PROJETOS</span></div>
     <div class="pin-sub">Digite o PIN de 4 dígitos para acessar</div>
     <input
       type="password"
@@ -48,74 +50,83 @@
   <header>
     <div class="header-inner">
       <div class="brand">
-        <h1>ARKA PROJETOS</h1>
-        <span>Arquitetônico &amp; Complementares</span>
+        <img src="logo.png" class="brand-logo" alt="">
+        <div>
+          <h1>ARKA <span>PROJETOS</span></h1>
+          <span>Arquitetura e Complementares BIM</span>
+        </div>
       </div>
-      <div class="header-filtros">
-        <select id="filtroOrgao" onchange="renderizar()" aria-label="Filtrar por município">
-          <option value="Todos">Todos Municípios</option>
-          <option value="Florianópolis">Florianópolis</option>
-          <option value="Palhoça">Palhoça</option>
-          <option value="São José">São José</option>
-          <option value="Biguaçu">Biguaçu</option>
-          <option value="Outro">Outro</option>
-        </select>
-        <select id="filtroParceiro" onchange="renderizar()" aria-label="Filtrar por parceiro">
-          <option value="Todos">Todos Parceiros</option>
-        </select>
+      <div class="header-actions">
+        <button class="btn-tool btn-icon-only" id="btnSincronizarDrive" type="button" onclick="sincronizarDrive()" title="Sincronizar Drive" aria-label="Sincronizar Drive">
+          <svg class="ico-sync-btn" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+        </button>
+        <button class="btn-tool btn-outline" type="button" onclick="abrirModalProjeto('')">
+          <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          Novo Projeto
+        </button>
+        <button class="btn-tool primary" type="button" onclick="iniciarImportacaoIA('')">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+          Importar Doc (IA)
+        </button>
       </div>
     </div>
   </header>
 
   <div class="container">
-    <section class="resumo">
-      <div class="card-resumo">
-        <small>Projetos Ativos</small>
-        <strong id="kpiAtivos">0</strong>
-      </div>
-      <div class="card-resumo">
-        <small>Com Pendências</small>
-        <strong style="color:var(--red);" id="kpiPendencias">0</strong>
-      </div>
-      <div class="card-resumo">
-        <small>Em Análise</small>
-        <strong style="color:var(--orange-status);" id="kpiAnalise">0</strong>
-      </div>
-      <div class="card-resumo">
-        <small>Concluídos</small>
-        <strong style="color:var(--green);" id="kpiConcluidos">0</strong>
-      </div>
+    <section class="page-intro">
+      <div class="eyebrow">Arka Engenharia</div>
+      <h2>Carteira de Projetos</h2>
+      <div id="resumoContagem"></div>
     </section>
 
-    <div class="toolbar">
-      <button class="btn-tool primary" onclick="iniciarImportacaoIA('')">
-        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
-        Importar Doc (IA)
+    <section class="kpi-grid" aria-label="Filtrar projetos por etapa">
+      <button class="kpi-card active" id="tabAtivos" type="button" aria-pressed="true" onclick="mudarAba('Ativos')">
+        <span class="kpi-top"><span class="kpi-label">Ativos</span><span class="kpi-dot"></span></span>
+        <span class="kpi-value" id="kpiAtivos">0</span>
       </button>
-      <button class="btn-tool" onclick="abrirModalProjeto('')">
-        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-        Novo Projeto
+      <button class="kpi-card" id="tabElaboracao" type="button" aria-pressed="false" onclick="mudarAba('Em Elaboração')">
+        <span class="kpi-top"><span class="kpi-label">Elaboração</span><span class="kpi-dot"></span></span>
+        <span class="kpi-value" id="kpiElaboracao">0</span>
       </button>
-      <button class="btn-tool" id="btnSincronizarDrive" onclick="sincronizarDrive()">
-        <svg class="ico-sync-btn" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
-        Sincronizar Drive
+      <button class="kpi-card" id="tabAnalise" type="button" aria-pressed="false" onclick="mudarAba('Em Análise')">
+        <span class="kpi-top"><span class="kpi-label">Em Análise</span><span class="kpi-dot"></span></span>
+        <span class="kpi-value" id="kpiAnalise">0</span>
       </button>
-    </div>
+      <button class="kpi-card" id="tabPendencias" type="button" aria-pressed="false" onclick="mudarAba('Com Pendências')">
+        <span class="kpi-top"><span class="kpi-label">Pendências</span><span class="kpi-dot"></span></span>
+        <span class="kpi-value" id="kpiPendencias">0</span>
+      </button>
+      <button class="kpi-card" id="tabConcluidos" type="button" aria-pressed="false" onclick="mudarAba('Aprovado / Concluído')">
+        <span class="kpi-top"><span class="kpi-label">Concluídos</span><span class="kpi-dot"></span></span>
+        <span class="kpi-value" id="kpiConcluidos">0</span>
+      </button>
+    </section>
 
-    <div class="search-box">
-      <input type="text" id="campoBusca" oninput="renderizar()" placeholder="Buscar por cliente, responsável, ART, protocolo, endereço ou pasta...">
-    </div>
+    <div id="statusBar" class="status-bar-wrap" aria-label="Distribuição de projetos por etapa"></div>
 
-    <div class="tabs">
-      <div class="tab active" id="tabAtivos" onclick="mudarAba('Ativos')">Ativos</div>
-      <div class="tab" id="tabElaboracao" onclick="mudarAba('Em Elaboração')">Elaboração</div>
-      <div class="tab" id="tabAnalise" onclick="mudarAba('Em Análise')">Em Análise</div>
-      <div class="tab" id="tabPendencias" onclick="mudarAba('Com Pendências')">Pendências</div>
-      <div class="tab" id="tabConcluidos" onclick="mudarAba('Aprovado / Concluído')">Concluídos</div>
+    <div class="controls-bar">
+      <div class="search-wrap">
+        <input type="text" id="campoBusca" oninput="renderizar()" placeholder="Buscar projetos..." aria-label="Buscar projetos">
+      </div>
+      <select id="filtroOrgao" onchange="renderizar()" aria-label="Filtrar por município">
+        <option value="Todos">Todos Municípios</option>
+        <option value="Florianópolis">Florianópolis</option>
+        <option value="Palhoça">Palhoça</option>
+        <option value="São José">São José</option>
+        <option value="Biguaçu">Biguaçu</option>
+        <option value="Outro">Outro</option>
+      </select>
+      <select id="filtroParceiro" onchange="renderizar()" aria-label="Filtrar por parceiro">
+        <option value="Todos">Todos Parceiros</option>
+      </select>
+      <div class="view-toggle" role="group" aria-label="Modo de visualização">
+        <button class="active" id="btnViewCards" type="button" aria-pressed="true" onclick="mudarModo('cards')">Cards</button>
+        <button id="btnViewKanban" type="button" aria-pressed="false" onclick="mudarModo('kanban')">Kanban</button>
+      </div>
     </div>
 
     <div id="loading">Carregando projetos...</div>
-    <main id="lista"></main>
+    <main id="lista" class="cards-grid"></main>
   </div>
 
   <div class="toast" id="toast"></div>
