@@ -1822,8 +1822,13 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     const icone = botao.querySelector('.ico-sync-btn, .btn-sync-projeto svg');
     if (icone) icone.classList.toggle('girando', ativo);
     if (botao === botaoPrincipal) {
-      const textoBotao = Array.from(botao.childNodes).find(no => no.nodeType === Node.TEXT_NODE);
-      if (textoBotao) textoBotao.nodeValue = ativo ? ' Sincronizando...' : ' Sincronizar Drive';
+      if (botao.classList.contains('btn-icon-only')) {
+        botao.title = ativo ? 'Sincronizando...' : 'Sincronizar Drive';
+        botao.setAttribute('aria-label', ativo ? 'Sincronizando...' : 'Sincronizar Drive');
+      } else {
+        const textoBotao = Array.from(botao.childNodes).find(no => no.nodeType === Node.TEXT_NODE);
+        if (textoBotao) textoBotao.nodeValue = ativo ? ' Sincronizando...' : ' Sincronizar Drive';
+      }
     }
   }
 
