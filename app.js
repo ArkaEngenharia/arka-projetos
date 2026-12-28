@@ -1,5 +1,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQXnRZzpMuX9aRHXoH9nD-gWOmSKMy9p7rIEZrDp-yWkHE/exec';
   const CACHE_KEY = 'arka_projetos_cache_v7';
+const BIO_KEY = 'arka_bio_cred_v1';
+const BIO_DISMISS_KEY = 'arka_bio_dismissed';
   const ESCOPOS_FIXOS_KEY = 'arka_escopos_fixos_v1';
   const ETAPAS = ['Em Elaboração', 'Pronto p/ Protocolo', 'Em Análise', 'Com Pendências', 'Aprovado / Concluído'];
   const ESCOPOS_BASE = [
@@ -39,6 +41,163 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
       if (val) sessionStorage.setItem('arka_pin', val);
       else sessionStorage.removeItem('arka_pin');
     } catch (e) {}
+  }
+
+  function lerCredencialBio() {
+    try {
+      const credencial = JSON.parse(localStorage.getItem(BIO_KEY) || 'null');
+      if (!credencial || typeof credencial.credId !== 'string' || typeof credencial.pinEnc !== 'string' || !credencial.pinEnc) return null;
+      base64UrlParaBuffer(credencial.credId);
+      return credencial;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function salvarCredencialBio(credId, pin) {
+    localStorage.setItem(BIO_KEY, JSON.stringify({ credId, pinEnc: btoa(pin) }));
+  }
+
+  function removerCredencialBio() {
+    localStorage.removeItem(BIO_KEY);
+  }
+
+  function bufferParaBase64Url(buf) {
+    const bytes = new Uint8Array(buf);
+    let binario = '';
+    bytes.forEach(byte => { binario += String.fromCharCode(byte); });
+    return btoa(binario).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function base64UrlParaBuffer(str) {
+    const base64 = str.replace(/-/g, '+').replace(/_/g, '/');
+    const binario = atob(base64 + '='.repeat((4 - base64.length % 4) % 4));
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  async function suporteBiometria() {
+    if (!isSecureContext || typeof PublicKeyCredential === 'undefined' ||
+        typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') return false;
+    try {
+      return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function atualizarUIBiometria() {
+    const botao = document.getElementById('btnBiometria');
+    const remover = document.getElementById('btnBioRemover');
+    if (!botao || !remover) return;
+    botao.style.display = 'none';
+    remover.style.display = 'none';
+    if (!await suporteBiometria()) return;
+    if (lerCredencialBio()) {
+      botao.style.display = 'flex';
+      remover.style.display = 'block';
+    }
+  }
+
+  async function ativarBiometria() {
+    try {
+      if (pinAtual.length !== 4 || !await suporteBiometria()) {
+        mostrarToast('Não foi possível ativar o Face ID neste aparelho.');
+        return;
+      }
+      const credential = await navigator.credentials.create({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          rp: { name: 'Arka Projetos', id: location.hostname },
+          user: {
+            id: crypto.getRandomValues(new Uint8Array(16)),
+            name: 'usuario@arka-projetos',
+            displayName: 'Arka Projetos'
+          },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required'
+          },
+          timeout: 60000,
+          attestation: 'none'
+        }
+      });
+      if (!credential) {
+        throw new Error('Não foi possível configurar a biometria neste aparelho.');
+      }
+      salvarCredencialBio(bufferParaBase64Url(credential.rawId), pinAtual);
+      document.getElementById('bioPrompt').style.display = 'none';
+      await atualizarUIBiometria();
+      mostrarToast('Face ID ativado neste aparelho!');
+    } catch (err) {
+      if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) return;
+      mostrarToast('Não foi possível ativar o Face ID: ' + valorSeguro(err && err.message || err));
+    }
+  }
+
+  async function desativarBiometria() {
+    try {
+      removerCredencialBio();
+      await atualizarUIBiometria();
+      mostrarToast('Face ID desativado neste aparelho.');
+    } catch (err) {
+      mostrarToast('Não foi possível desativar o Face ID: ' + valorSeguro(err && err.message || err));
+    }
+  }
+
+  function dispensarConviteBiometria() {
+    try { sessionStorage.setItem(BIO_DISMISS_KEY, '1'); } catch (e) {}
+    document.getElementById('bioPrompt').style.display = 'none';
+  }
+
+  async function talvezMostrarConviteBiometria() {
+    if (!await suporteBiometria() || lerCredencialBio()) return;
+    try {
+      if (sessionStorage.getItem(BIO_DISMISS_KEY)) return;
+    } catch (e) {}
+    document.getElementById('bioPrompt').style.display = 'flex';
+  }
+
+  async function entrarComBiometria() {
+    const credencialSalva = lerCredencialBio();
+    if (!credencialSalva) {
+      await atualizarUIBiometria();
+      return;
+    }
+    const erro = document.getElementById('pinErro');
+    erro.textContent = '';
+    try {
+      const credential = await navigator.credentials.get({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          allowCredentials: [{
+            type: 'public-key',
+            id: base64UrlParaBuffer(credencialSalva.credId)
+          }],
+          userVerification: 'required',
+          timeout: 60000
+        }
+      });
+      if (!credential) return;
+      const pin = atob(credencialSalva.pinEnc);
+      const res = await fetch(`${API_URL}?pin=${encodeURIComponent(pin)}&_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (!data || !data.ok || data.authErro) {
+        removerCredencialBio();
+        await atualizarUIBiometria();
+        erro.textContent = 'PIN alterado. Digite o PIN novamente.';
+        document.getElementById('pinInput').focus();
+        return;
+      }
+      pinAtual = pin;
+      salvarSessaoPin(pinAtual);
+      exibirAppAposPin(data);
+    } catch (err) {
+      if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) return;
+      erro.textContent = 'Falha ao entrar com biometria: ' + valorSeguro(err && err.message || err);
+    }
   }
 
   function normalizarPastaDrive(valor) {
@@ -676,6 +835,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     document.getElementById('appContent').style.display = 'block';
     document.getElementById('loading').style.display = 'none';
     renderizar();
+    if (origemServidor) talvezMostrarConviteBiometria();
     if (detalheProjetoIdAtual && document.getElementById('modalDetalhe').classList.contains('open')) {
       abrirDetalheProjeto(detalheProjetoIdAtual);
     }
@@ -746,6 +906,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
         pinAtual = '';
         document.getElementById('appContent').style.display = 'none';
         document.getElementById('pinScreen').style.display = 'flex';
+        atualizarUIBiometria();
         document.getElementById('pinInput').focus();
         return;
       }
@@ -1901,6 +2062,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbx7jD7FIHUZRGyMkXQEuQfQ
     }
   } else {
     document.getElementById('pinScreen').style.display = 'flex';
+    atualizarUIBiometria();
     document.getElementById('pinInput').focus();
   }
 

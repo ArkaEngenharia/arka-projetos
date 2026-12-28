@@ -980,3 +980,62 @@
       .detail-footer { padding: 10px 13px calc(10px + env(safe-area-inset-bottom)); }
       .detail-footer-right { gap: 7px; }
     }
+
+    .pin-btn-bio {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 13px;
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: 999px;
+      background: rgba(255,255,255,.08);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pin-btn-bio svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .pin-bio-link {
+      display: block;
+      margin: 12px auto 0;
+      padding: 4px;
+      border: 0;
+      background: transparent;
+      color: #CBD5E1;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .bio-prompt {
+      position: fixed;
+      right: 16px;
+      bottom: calc(16px + env(safe-area-inset-bottom));
+      left: 16px;
+      z-index: 30;
+      display: flex;
+      max-width: 440px;
+      flex-direction: column;
+      gap: 14px;
+      margin: 0 auto;
+      padding: 16px;
+      border: 1px solid rgba(255,255,255,.16);
+      border-bottom: 2px solid #F38909;
+      border-radius: 16px;
+      background: #0E1927;
+      color: #F8FAFC;
+      box-shadow: 0 12px 36px rgba(0,0,0,.3);
+    }
+    .bio-prompt-text { font-size: 14px; line-height: 1.45; }
+    .bio-prompt-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .bio-prompt-actions button {
+      padding: 9px 14px;
+      border: 0;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .bio-prompt-dismiss { background: rgba(255,255,255,.1); color: #E2E8F0; }
+    .bio-prompt-activate { background: #F38909; color: #fff; }

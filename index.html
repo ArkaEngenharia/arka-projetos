@@ -37,6 +37,11 @@
     >
     <div class="pin-erro" id="pinErro"></div>
     <button class="pin-btn" onclick="validarPin()">Entrar</button>
+    <button class="pin-btn-bio" id="btnBiometria" type="button" onclick="entrarComBiometria()" style="display:none">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"></path><path d="M8 10a4 4 0 0 1 8 0v1a4 4 0 0 1-8 0v-1ZM6 12a6 6 0 0 0 12 0"></path></svg>
+      Entrar com Face ID
+    </button>
+    <button class="pin-bio-link" id="btnBioRemover" type="button" onclick="desativarBiometria()" style="display:none">Desativar Face ID neste aparelho</button>
   </div>
 </div>
 
@@ -588,6 +593,14 @@
   </div>
 </div>
 
+
+<div class="bio-prompt" id="bioPrompt" style="display:none">
+  <div class="bio-prompt-text">Ativar Face ID para próximos acessos neste aparelho?</div>
+  <div class="bio-prompt-actions">
+    <button type="button" class="bio-prompt-dismiss" onclick="dispensarConviteBiometria()">Agora não</button>
+    <button type="button" class="bio-prompt-activate" onclick="ativarBiometria()">Ativar Face ID</button>
+  </div>
+</div>
 
   <script src="app.js"></script>
 </body>
